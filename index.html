@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#0b0d14">
+  <title>The Boys Gang — Hangout HQ</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+</head>
+<body>
+  <div id="auth-screen" class="auth-screen">
+    <div class="auth-card">
+      <div class="brand-mark">BG<span>•</span></div>
+      <p class="eyebrow">THE BOYS GANG</p>
+      <h1>Your hangout HQ.</h1>
+      <p class="muted auth-intro">The place to make plans, check who's free, and actually get everyone together.</p>
+      <div class="auth-tabs">
+        <button class="tab active" data-auth-tab="login">Log in</button>
+        <button class="tab" data-auth-tab="claim">First time here?</button>
+      </div>
+      <form id="login-form" class="auth-form">
+        <label for="login-member">Who's logging in?</label>
+        <select id="login-member" required></select>
+        <label for="login-password">Password</label>
+        <input id="login-password" type="password" minlength="8" placeholder="Your password" autocomplete="current-password" required>
+        <button class="primary-btn full" type="submit">Enter HQ <span>→</span></button>
+      </form>
+      <form id="claim-form" class="auth-form hidden">
+        <label for="claim-member">Choose your member account</label>
+        <select id="claim-member" required></select>
+        <label for="claim-code">Private one-time setup code</label>
+        <input id="claim-code" type="password" placeholder="Get this code from the site admin" required>
+        <label for="claim-password">Create a password</label>
+        <input id="claim-password" type="password" minlength="8" placeholder="At least 8 characters" autocomplete="new-password" required>
+        <label for="claim-confirm">Confirm password</label>
+        <input id="claim-confirm" type="password" minlength="8" placeholder="Enter it again" autocomplete="new-password" required>
+        <button class="primary-btn full" type="submit">Claim my account <span>→</span></button>
+      </form>
+      <p id="auth-message" class="form-message" role="status"></p>
+      <p class="tiny muted">Only the five listed members can create accounts. Never share your password or setup code.</p>
+    </div>
+  </div>
+
+  <div id="app" class="app-shell hidden">
+    <aside class="sidebar">
+      <a class="brand" href="#" aria-label="The Boys Gang home"><span class="brand-mark small">BG<span>•</span></span><span><b>The Boys Gang</b><small>HANGOUT HQ</small></span></a>
+      <div class="side-label">WORKSPACE</div>
+      <nav class="main-nav">
+        <button class="nav-item active" data-page="dashboard"><span class="nav-icon">⌂</span> Overview</button>
+        <button class="nav-item" data-page="hangouts"><span class="nav-icon">✳</span> Hangouts</button>
+        <button class="nav-item" data-page="calendar"><span class="nav-icon">▦</span> Calendar</button>
+        <button class="nav-item" data-page="availability"><span class="nav-icon">◷</span> Availability</button>
+        <button class="nav-item" data-page="members"><span class="nav-icon">◎</span> The members</button>
+      </nav>
+      <div class="sidebar-bottom">
+        <div class="online-card"><span class="pulse"></span><span><b>Squad space</b><small>Private to the five</small></span></div>
+        <button id="logout-btn" class="logout-btn">↗ <span>Log out</span></button>
+      </div>
+    </aside>
+
+    <main class="main-content">
+      <header class="topbar">
+        <div><p class="eyebrow" id="page-eyebrow">YOUR SPACE</p><h2 id="page-title">Overview</h2></div>
+        <div class="top-actions"><span class="today-label" id="today-label"></span><div class="user-chip"><span id="user-avatar" class="avatar">A</span><span><b id="user-name">Member</b><small id="user-nickname">@member</small></span></div></div>
+      </header>
+
+      <section id="dashboard-page" class="page active">
+        <div class="welcome-row"><div><p class="eyebrow">THE GROUP CHAT, BUT ORGANIZED</p><h1>What's the <span>move?</span></h1><p class="muted">Make a plan. Get the squad together. Easy.</p></div><button class="primary-btn" data-create-event>＋ Plan a hangout</button></div>
+        <div class="stats-grid">
+          <article class="stat-card"><span class="stat-icon blue">▦</span><p>UPCOMING PLANS</p><strong id="stat-upcoming">0</strong><small>On the calendar</small></article>
+          <article class="stat-card"><span class="stat-icon green">✓</span><p>PEOPLE GOING</p><strong id="stat-going">0</strong><small>Across upcoming plans</small></article>
+          <article class="stat-card"><span class="stat-icon purple">◎</span><p>GROUP MEMBERS</p><strong>5</strong><small>One squad, five accounts</small></article>
+        </div>
+        <div class="content-grid">
+          <section class="panel"><div class="panel-heading"><div><p class="eyebrow">COMING UP</p><h3>Next hangouts</h3></div><button class="text-btn" data-page-link="hangouts">View all →</button></div><div id="dashboard-events" class="event-list empty-state">No plans yet. Be the first to make one.</div></section>
+          <section class="panel"><div class="panel-heading"><div><p class="eyebrow">THE SQUAD</p><h3>Who's around?</h3></div><button class="text-btn" data-page-link="availability">Availability →</button></div><div id="dashboard-members" class="member-mini-list"></div></section>
+        </div>
+        <section class="panel activity-panel"><div class="panel-heading"><div><p class="eyebrow">LATEST</p><h3>Group plans</h3></div></div><div id="activity-list" class="activity-list muted">Activity will show up here as plans are created.</div></section>
+      </section>
+
+      <section id="hangouts-page" class="page">
+        <div class="section-toolbar"><div><p class="muted">Every plan in one place.</p></div><button class="primary-btn" data-create-event>＋ Create hangout</button></div>
+        <div id="hangouts-list" class="hangouts-grid"></div>
+      </section>
+
+      <section id="calendar-page" class="page">
+        <div class="calendar-toolbar"><div><p class="muted">See what's happening and when.</p></div><div class="calendar-controls"><button id="prev-month" class="icon-btn" aria-label="Previous month">←</button><h3 id="calendar-month"></h3><button id="next-month" class="icon-btn" aria-label="Next month">→</button></div><button class="primary-btn" data-create-event>＋ Add plan</button></div>
+        <div class="calendar-wrap"><div class="calendar-grid calendar-weekdays"><span>Sun</span><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span></div><div id="calendar-days" class="calendar-grid calendar-days"></div></div>
+        <div id="calendar-selected" class="panel selected-day"><p class="eyebrow">SELECTED DAY</p><h3>Pick a date</h3><p class="muted">Choose a day to see its plans.</p></div>
+      </section>
+
+      <section id="availability-page" class="page">
+        <div class="section-toolbar"><div><p class="muted">Update your status so the group knows when you're free.</p></div><button id="availability-refresh" class="secondary-btn">Refresh</button></div>
+        <div class="panel"><div class="panel-heading"><div><p class="eyebrow">SQUAD CHECK-IN</p><h3>Availability board</h3></div></div><div id="availability-board" class="availability-board"></div></div>
+        <div class="panel availability-self"><div><p class="eyebrow">YOUR STATUS</p><h3>What's your vibe?</h3></div><div class="status-buttons"><button data-status="free" class="status-choice">Free</button><button data-status="maybe" class="status-choice">Maybe</button><button data-status="busy" class="status-choice">Busy</button></div></div>
+      </section>
+
+      <section id="members-page" class="page">
+        <div class="members-intro"><p class="muted">Five members. One legendary group chat.</p></div>
+        <div id="members-grid" class="members-grid"></div>
+      </section>
+    </main>
+  </div>
+
+  <dialog id="event-dialog" class="modal">
+    <form id="event-form" class="modal-card">
+      <div class="modal-heading"><div><p class="eyebrow">MAKE IT HAPPEN</p><h2 id="event-dialog-title">Plan a hangout</h2></div><button type="button" class="close-btn" data-close-dialog aria-label="Close">×</button></div>
+      <input type="hidden" id="event-id">
+      <label for="event-title">What's the plan?</label><input id="event-title" maxlength="90" placeholder="e.g. Mall after school" required>
+      <div class="form-row"><div><label for="event-date">Date</label><input id="event-date" type="date" required></div><div><label for="event-time">Time</label><input id="event-time" type="time"></div></div>
+      <label for="event-location">Where?</label><input id="event-location" maxlength="120" placeholder="Meetup spot or location">
+      <label for="event-description">Extra details</label><textarea id="event-description" rows="3" maxlength="500" placeholder="Anything the squad should know?"></textarea>
+      <div class="modal-actions"><button type="button" class="secondary-btn" data-close-dialog>Cancel</button><button type="submit" class="primary-btn">Save hangout</button></div>
+      <p id="event-message" class="form-message"></p>
+    </form>
+  </dialog>
+
+  <dialog id="event-detail-dialog" class="modal"><div id="event-detail-content" class="modal-card"></div></dialog>
+  <div id="toast" class="toast" role="status"></div>
+  <script src="js/config.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

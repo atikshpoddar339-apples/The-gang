@@ -4,8 +4,8 @@ A private hangout planner for five fixed members. GitHub Pages hosts the fronten
 
 ## Features
 - Dashboard, hangout creation/editing/deletion, RSVP statuses
-- Monthly calendar and shared availability board
-- Five fixed member profiles and password-based accounts
+- Monthly calendar and five fixed member profiles
+- Email notifications for new, updated, and cancelled hangouts, plus RSVP updates
 - One-time private account claim codes and Supabase Row Level Security
 
 ## 1. Create a Supabase project
@@ -46,6 +46,36 @@ Open repository Settings → Pages and select GitHub Actions as the deployment s
 
 ## Security
 Passwords are managed by Supabase Auth. RLS restricts member-specific writes. Claim-code hashes are isolated in a private table and never exposed to signed-in browsers. The app listens for database changes so new plans, RSVPs, and availability updates appear across devices. The five identities are fixed. GitHub Pages source is public, so do not put setup codes, passwords, or private information in frontend files. Have the database policies reviewed before storing sensitive information.
+
+
+## 6. Email notifications
+
+Email addresses are stored separately from the public member directory in `public.member_notification_emails`. The table has RLS enabled and no browser-role access. Add each member's address directly in the Supabase SQL Editor; this works even before that member claims their Hangout HQ account:
+
+```sql
+insert into public.member_notification_emails (member_id, email) values
+  ('siaansh', 'SIAANSH_EMAIL'),
+  ('atiksh', 'ATIKSH_EMAIL'),
+  ('sunny', 'SUNNY_EMAIL'),
+  ('ryan', 'RYAN_EMAIL'),
+  ('mahilan', 'MAHILAN_EMAIL')
+on conflict (member_id) do update
+set email = excluded.email, updated_at = now();
+```
+
+Replace the placeholders with the real addresses before running the query. Keep addresses out of GitHub and public frontend files.
+
+The `send-hangout-email` Edge Function sends one private email per recipient. It is called after a hangout is created, edited, cancelled, or an RSVP is saved. It verifies the signed-in member and uses the server-side service-role key to read the private address table.
+
+To activate delivery:
+1. Create a Resend account and verify a sending domain you control. The sender address must belong to that verified domain.
+2. Create a Resend API key with sending access.
+3. In Supabase Dashboard → Edge Functions → Secrets, add:
+   - `RESEND_API_KEY` = your Resend API key
+   - `FROM_EMAIL` = e.g. `Hangout HQ <updates@your-verified-domain.com>`
+4. Keep the API key only in Supabase secrets. Never add it to `js/config.js`, GitHub, or this README.
+
+Until the two secrets and recipient addresses are configured, Hangout HQ still saves hangouts and RSVPs normally; emails are simply skipped. Resend's shared test sender is for test-only delivery, not sending to the whole group. See [Supabase Edge Function secrets](https://supabase.com/docs/guides/functions/secrets) and [Resend](https://resend.com/docs).
 
 ## Local preview
 ```bash

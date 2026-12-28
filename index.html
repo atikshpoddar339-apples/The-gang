@@ -54,6 +54,7 @@
         <button class="nav-item" data-page="hangouts"><span class="nav-icon">✳</span> Hangouts</button>
         <button class="nav-item" data-page="calendar"><span class="nav-icon">▦</span> Calendar</button>
         <button class="nav-item" data-page="members"><span class="nav-icon">◎</span> The members</button>
+        <button class="nav-item" data-page="settings"><span class="nav-icon">⚙</span> Settings</button>
       </nav>
       <div class="sidebar-bottom">
         <div class="online-card"><span class="pulse"></span><span><b>Squad space</b><small>Private to the five</small></span></div>
@@ -95,6 +96,24 @@
       <section id="members-page" class="page">
         <div class="members-intro"><p class="muted">Five members. One legendary group chat.</p></div>
         <div id="members-grid" class="members-grid"></div>
+      </section>
+      
+      <section id="settings-page" class="page">
+        <div class="settings-layout">
+          <section class="panel settings-profile-panel">
+            <div class="settings-section-heading"><div><p class="eyebrow">YOUR ACCOUNT</p><h3>Profile</h3></div><button class="small-btn" type="button" data-edit-profile>Edit profile</button></div>
+            <div class="settings-profile-row"><span id="settings-avatar" class="avatar settings-avatar">A</span><div><h3 id="settings-display-name">Member</h3><p id="settings-handle" class="muted">@member</p><p class="tiny muted">Your profile picture and display name are visible to the group.</p></div></div>
+          </section>
+          <section class="panel settings-notifications-panel">
+            <div class="settings-section-heading"><div><p class="eyebrow">STAY IN THE LOOP</p><h3>Push notifications</h3></div><span class="settings-bell">♧</span></div>
+            <p class="muted settings-description">Get updates about new hangouts, changes, RSVPs, and stories, even when Hangout HQ isn't open.</p>
+            <div class="settings-notification-row"><div><b id="notification-status">Checking this device…</b><small id="notification-help" class="muted">You can change this any time.</small></div><button id="settings-notif-toggle" class="primary-btn" type="button">Enable notifications</button></div>
+          </section>
+          <section class="panel settings-account-panel">
+            <div><p class="eyebrow">ACCOUNT</p><h3>Sign out</h3><p class="muted settings-description">Log out of Hangout HQ on this device.</p></div>
+            <button id="settings-logout-btn" class="secondary-btn" type="button">Log out</button>
+          </section>
+        </div>
       </section>
     </main>
   </div>

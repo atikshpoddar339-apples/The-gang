@@ -6,6 +6,11 @@
     {id:"ryan",name:"Ryan",nick:"Rhino",color:"#45d69b"},
     {id:"mahilan",name:"Mahilan",nick:"moohi",color:"#ff858c"}
   ];
+  // Temporary test account. Remove together with its database row when done.
+  const TEST={id:"test",name:"Test",nick:"tester",color:"#8992a8"};
+  const testLink=new URLSearchParams(location.search).has("test");
+  function setTest(show){const i=MEMBERS.indexOf(TEST);if(show&&i<0)MEMBERS.push(TEST);if(!show&&i>=0)MEMBERS.splice(i,1)}
+  setTest(testLink);
   const cfg = window.BG_CONFIG || {};
   const configured = cfg.supabaseUrl && cfg.supabaseAnonKey && !cfg.supabaseUrl.startsWith("YOUR_") && !cfg.supabaseAnonKey.startsWith("YOUR_");
   const db = configured && window.supabase ? window.supabase.createClient(cfg.supabaseUrl,cfg.supabaseAnonKey) : null;
@@ -13,13 +18,14 @@
   let presenceChannel=null, onlineMembers=new Set();
   let profileCache = {}, storyCache = [], activeStoryPhotos = [], activeStoryIndex = 0;
   const $ = id => document.getElementById(id);
-  const member = id => MEMBERS.find(m=>m.id===id) || MEMBERS[0];
+  const member = id => MEMBERS.find(m=>m.id===id) || (id==="test"?TEST:MEMBERS[0]);
   const esc = value => String(value ?? "").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
   function dateKey(d){return [d.getFullYear(),String(d.getMonth()+1).padStart(2,"0"),String(d.getDate()).padStart(2,"0")].join("-")}
   function prettyDate(value,opts={month:"short",day:"numeric"}){if(!value)return "Date TBD";return new Date(value+"T12:00:00").toLocaleDateString(undefined,opts)}
   function toast(message){const el=$("toast");el.textContent=message;el.classList.add("show");setTimeout(()=>el.classList.remove("show"),2600)}
   function authMessage(message,isError=true){$("auth-message").textContent=message;$("auth-message").style.color=isError?"#ff9b9b":"#75ddb2"}
   async function sendEmailNotification(payload){
+    if(currentUser?.id==="test")return false;
     try{
       const {data,error}=await db.functions.invoke("send-hangout-email",{body:payload});
       if(error||data?.error){console.warn("Email notification was not sent:",error||data?.error);return false}
@@ -116,8 +122,8 @@
     storyCache=await Promise.all((sr.data||[]).map(async s=>({...s,photos:await Promise.all(photos.filter(p=>p.story_id===s.id).map(async p=>{const x=await db.storage.from("member-media").createSignedUrl(p.storage_path,3600);return {...p,url:x.data?.signedUrl||null}}))})));
     storyCache=storyCache.filter(s=>s.photos.some(p=>p.url));
   }
-  function showApp(){ $("auth-screen").classList.add("hidden");$("app").classList.remove("hidden");const p=profileFor(currentUser.id);$("user-name").textContent=p.display_name;$("user-nickname").textContent="@"+currentUser.nick;$("user-avatar").outerHTML=avatarHTML(currentUser.id).replace('class="avatar"','class="avatar" id="user-avatar"');$("today-label").textContent=new Date().toLocaleDateString(undefined,{weekday:"short",month:"short",day:"numeric"});startLiveUpdates(); }
-  $("logout-btn").addEventListener("click",async()=>{if(db){if(liveChannel)await db.removeChannel(liveChannel);if(presenceChannel){await presenceChannel.untrack();await db.removeChannel(presenceChannel);presenceChannel=null;}onlineMembers.clear();await db.auth.signOut()}currentUser=null;$("app").classList.add("hidden");$("auth-screen").classList.remove("hidden");$("login-password").value=""});
+  function showApp(){ setTest(currentUser.id==="atiksh"||currentUser.id==="test");$("auth-screen").classList.add("hidden");$("app").classList.remove("hidden");const p=profileFor(currentUser.id);$("user-name").textContent=p.display_name;$("user-nickname").textContent="@"+currentUser.nick;$("user-avatar").outerHTML=avatarHTML(currentUser.id).replace('class="avatar"','class="avatar" id="user-avatar"');$("today-label").textContent=new Date().toLocaleDateString(undefined,{weekday:"short",month:"short",day:"numeric"});startLiveUpdates(); }
+  $("logout-btn").addEventListener("click",async()=>{if(db){if(liveChannel)await db.removeChannel(liveChannel);if(presenceChannel){await presenceChannel.untrack();await db.removeChannel(presenceChannel);presenceChannel=null;}onlineMembers.clear();await db.auth.signOut()}currentUser=null;setTest(testLink);fillMembers();$("app").classList.add("hidden");$("auth-screen").classList.remove("hidden");$("login-password").value=""});
   function goPage(page){document.querySelectorAll(".page").forEach(p=>p.classList.toggle("active",p.id===page+"-page"));document.querySelectorAll(".nav-item").forEach(b=>b.classList.toggle("active",b.dataset.page===page));const labels={dashboard:["YOUR SPACE","Overview"],hangouts:["MAKE PLANS","Hangouts"],calendar:["THE SCHEDULE","Calendar"],members:["THE LINEUP","The members"]};$("page-eyebrow").textContent=labels[page][0];$("page-title").textContent=labels[page][1];if(page==="calendar")renderCalendar()}
   document.querySelectorAll(".nav-item").forEach(b=>b.addEventListener("click",()=>goPage(b.dataset.page)));
   document.querySelectorAll("[data-page-link]").forEach(b=>b.addEventListener("click",()=>goPage(b.dataset.pageLink)));

@@ -10,6 +10,7 @@
   const configured = cfg.supabaseUrl && cfg.supabaseAnonKey && !cfg.supabaseUrl.startsWith("YOUR_") && !cfg.supabaseAnonKey.startsWith("YOUR_");
   const db = configured && window.supabase ? window.supabase.createClient(cfg.supabaseUrl,cfg.supabaseAnonKey) : null;
   let currentUser = null, events = [], currentMonth = new Date(), selectedDate = dateKey(new Date());
+  let profileCache = {}, storyCache = [], activeStoryPhotos = [], activeStoryIndex = 0;
   const $ = id => document.getElementById(id);
   const member = id => MEMBERS.find(m=>m.id===id) || MEMBERS[0];
   const esc = value => String(value ?? "").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -35,6 +36,7 @@
     ]);
     if(ev.error) throw ev.error;if(rv.error) throw rv.error;
     events=(ev.data||[]).map(event=>({...event,rsvps:(rv.data||[]).filter(r=>r.hangout_id===event.id)}));
+    await loadSocialData();
     renderAll();
   }
   async function login(id,password){
@@ -60,6 +62,17 @@
       .on("postgres_changes",{event:"*",schema:"public",table:"hangouts"},()=>loadData().catch(e=>toast(e.message)))
       .on("postgres_changes",{event:"*",schema:"public",table:"rsvps"},()=>loadData().catch(e=>toast(e.message)))
       .subscribe();
+  }
+  function profileFor(id){return profileCache[id]||{id,name:member(id).name,nickname:member(id).nick,display_name:member(id).name,avatar_path:null}}
+  function avatarHTML(id){const m=member(id),p=profileFor(id);return '<span class="avatar" style="background:'+m.color+';color:#111">'+(p.avatar_url?'<img class="member-avatar-img" src="'+esc(p.avatar_url)+'" alt="">':esc((p.display_name||m.name).slice(0,1).toUpperCase()))+'</span>'}
+  async function loadSocialData(){
+    const [mr,sr]=await Promise.all([db.from("members").select("id,name,nickname,display_name,avatar_path"),db.from("member_stories").select("id,member_id,caption,created_at").gte("created_at",new Date(Date.now()-86400000).toISOString()).order("created_at",{ascending:true})]);
+    if(mr.error)throw mr.error;if(sr.error)throw sr.error;profileCache={};
+    await Promise.all((mr.data||[]).map(async p=>{let avatar_url=null;if(p.avatar_path){const x=await db.storage.from("member-media").createSignedUrl(p.avatar_path,3600);avatar_url=x.data?.signedUrl||null}profileCache[p.id]={...p,display_name:p.display_name||p.name,avatar_url}}));
+    const ids=(sr.data||[]).map(s=>s.id);let photos=[];
+    if(ids.length){const x=await db.from("member_story_photos").select("id,story_id,storage_path,sort_order").in("story_id",ids).order("sort_order",{ascending:true});if(x.error)throw x.error;photos=x.data||[]}
+    storyCache=await Promise.all((sr.data||[]).map(async s=>({...s,photos:await Promise.all(photos.filter(p=>p.story_id===s.id).map(async p=>{const x=await db.storage.from("member-media").createSignedUrl(p.storage_path,3600);return {...p,url:x.data?.signedUrl||null}}))})));
+    storyCache=storyCache.filter(s=>s.photos.some(p=>p.url));
   }
   function showApp(){ $("auth-screen").classList.add("hidden");$("app").classList.remove("hidden");$("user-name").textContent=currentUser.name;$("user-nickname").textContent="@"+currentUser.nick;$("user-avatar").textContent=currentUser.name[0];$("user-avatar").style.background=currentUser.color;$("today-label").textContent=new Date().toLocaleDateString(undefined,{weekday:"short",month:"short",day:"numeric"});startLiveUpdates(); }
   $("logout-btn").addEventListener("click",async()=>{if(db){if(liveChannel)await db.removeChannel(liveChannel);await db.auth.signOut()}currentUser=null;$("app").classList.add("hidden");$("auth-screen").classList.remove("hidden");$("login-password").value=""});
@@ -91,7 +104,12 @@
   }
   function renderSelectedDay(){const dayEvents=events.filter(e=>e.event_date===selectedDate);$("calendar-selected").innerHTML='<p class="eyebrow">'+prettyDate(selectedDate,{weekday:"long",month:"long",day:"numeric",year:"numeric"})+'</p><h3>'+ (dayEvents.length?dayEvents.length+' plan'+(dayEvents.length===1?"":"s"):"Nothing planned yet")+'</h3>'+(dayEvents.length?'<div class="event-list">'+dayEvents.map(eventRow).join("")+'</div>':'<p class="muted">No hangouts on this day. Maybe make one?</p>')}
   $("prev-month").addEventListener("click",()=>{currentMonth.setMonth(currentMonth.getMonth()-1);renderCalendar()});$("next-month").addEventListener("click",()=>{currentMonth.setMonth(currentMonth.getMonth()+1);renderCalendar()});
-  function renderMembers(){$("members-grid").innerHTML=MEMBERS.map(m=>'<article class="member-card" style="--member-color:'+m.color+'"><span class="avatar">'+m.name[0]+'</span><h3>'+esc(m.name)+'</h3><p>@'+esc(m.nick)+'</p></article>').join("")}
+  function renderMembers(){
+    $("members-grid").innerHTML=MEMBERS.map(m=>{
+      const p=profileFor(m.id),hasStory=storyCache.some(s=>s.member_id===m.id),own=m.id===currentUser.id;
+      return '<article class="member-card" style="--member-color:'+m.color+'"><button class="member-avatar-button '+(hasStory?'story-ring':'')+'" data-view-story="'+m.id+'">'+avatarHTML(m.id)+'</button><h3>'+esc(p.display_name)+'</h3><p>@'+esc(m.nick)+'</p><div class="member-actions">'+(own?'<button class="small-btn" data-edit-profile>Edit profile</button><button class="story-add-btn" data-add-story>+ Add story</button>':'<button class="small-btn" data-view-story="'+m.id+'">'+(hasStory?'View story':'No active story')+'</button>')+'</div></article>';
+    }).join("");
+  }
   function renderAll(){renderDashboard();renderHangouts();renderCalendar();renderMembers();document.querySelectorAll("[data-open-event]").forEach(b=>b.addEventListener("click",e=>{if(e.target.closest("[data-edit-event],[data-delete-event],[data-rsvp]"))return;openDetail(b.dataset.openEvent)}))}
   function openEventDialog(ev=null){$("event-form").reset();$("event-id").value=ev?.id||"";$("event-dialog-title").textContent=ev?"Edit hangout":"Plan a hangout";$("event-title").value=ev?.title||"";$("event-date").value=ev?.event_date||selectedDate;$("event-time").value=ev?.event_time||"";$("event-location").value=ev?.location||"";$("event-description").value=ev?.description||"";$("event-dialog").showModal()}
   document.querySelectorAll("[data-create-event]").forEach(b=>b.addEventListener("click",()=>openEventDialog()));
@@ -119,6 +137,36 @@
     $("event-detail-content").innerHTML='<div class="modal-heading"><div><p class="eyebrow">HANGOUT DETAILS</p><h2>'+esc(ev.title)+'</h2></div><button class="close-btn" data-close-dialog>×</button></div><p class="muted">'+esc(ev.description||"No extra details.")+'</p><div class="event-meta"><span>▦ '+prettyDate(ev.event_date,{month:"long",day:"numeric",year:"numeric"})+'</span><span>◷ '+esc(ev.event_time||"Time TBD")+'</span><span>⌖ '+esc(ev.location||"Location TBD")+'</span></div><h3>Are you coming?</h3><p class="muted">Choose your response for this plan.</p><div class="detail-rsvp-actions"><button class="detail-rsvp '+(mine==="going"?"active":"")+'" data-detail-rsvp="going" data-event-id="'+ev.id+'">Going</button><button class="detail-rsvp '+(mine==="maybe"?"active":"")+'" data-detail-rsvp="maybe" data-event-id="'+ev.id+'">Maybe</button><button class="detail-rsvp '+(mine==="no"?"active":"")+'" data-detail-rsvp="no" data-event-id="'+ev.id+'">Busy</button></div><h3>Squad RSVPs</h3>'+MEMBERS.map(m=>{const s=rows.find(r=>r.member_id===m.id)?.status||"pending";const label=s==="no"?"Busy":s[0].toUpperCase()+s.slice(1);return '<div class="mini-member" style="margin:10px 0"><span class="avatar" style="background:'+m.color+';color:#111">'+m.name[0]+'</span><span><b>'+esc(m.name)+'</b><small>'+label+'</small></span></div>'}).join("")+'<div class="modal-actions"><button class="secondary-btn" data-close-dialog>Close</button></div>';
     $("event-detail-dialog").showModal();
   }
+  function imageOK(f){return f&&/^image\/(jpeg|png|webp|gif)$/.test(f.type)&&f.size<=5242880}
+  function imageExt(f){return ({'image/jpeg':'jpg','image/png':'png','image/webp':'webp','image/gif':'gif'})[f.type]}
+  document.addEventListener("click",e=>{
+    if(e.target.closest("[data-edit-profile]")){$("profile-display-name").value=profileFor(currentUser.id).display_name;$("profile-avatar-file").value="";$("profile-message").textContent="";$("profile-dialog").showModal()}
+    if(e.target.closest("[data-add-story]")){$("story-form").reset();$("story-message").textContent="";$("story-create-dialog").showModal()}
+    const v=e.target.closest("[data-view-story]");if(v)openMemberStory(v.dataset.viewStory);
+  });
+  $("profile-form").addEventListener("submit",async e=>{
+    e.preventDefault();const display_name=$("profile-display-name").value.trim(),file=$("profile-avatar-file").files[0],btn=e.submitter;
+    if(!display_name||display_name.length>32){$("profile-message").textContent="Use 1–32 characters for your display name.";return}
+    if(file&&!imageOK(file)){$("profile-message").textContent="Choose a JPG, PNG, WebP, or GIF up to 5 MB.";return}
+    btn.disabled=true;$("profile-message").textContent="Saving…";
+    try{let avatar_path=profileFor(currentUser.id).avatar_path;if(file){avatar_path='avatars/'+currentUser.id+'/'+crypto.randomUUID()+'.'+imageExt(file);const up=await db.storage.from("member-media").upload(avatar_path,file,{contentType:file.type});if(up.error)throw up.error}
+      const r=await db.from("members").update({display_name,avatar_path}).eq("id",currentUser.id);if(r.error)throw r.error;
+      $("profile-dialog").close();await loadData();toast("Profile updated.");
+    }catch(err){$("profile-message").textContent=err.message||"Couldn't save profile."}finally{btn.disabled=false}
+  });
+  $("story-form").addEventListener("submit",async e=>{
+    e.preventDefault();const files=Array.from($("story-photos").files),caption=$("story-caption").value.trim(),btn=e.submitter;
+    if(!files.length||files.length>8){$("story-message").textContent="Choose between 1 and 8 photos.";return}
+    if(files.some(f=>!imageOK(f))){$("story-message").textContent="Each photo must be JPG, PNG, WebP, or GIF and up to 5 MB.";return}
+    btn.disabled=true;$("story-message").textContent="Uploading…";
+    try{const s=await db.from("member_stories").insert({member_id:currentUser.id,caption}).select("id").single();if(s.error)throw s.error;
+      for(let i=0;i<files.length;i++){const f=files[i],path='stories/'+currentUser.id+'/'+s.data.id+'/'+crypto.randomUUID()+'.'+imageExt(f);const up=await db.storage.from("member-media").upload(path,f,{contentType:f.type});if(up.error)throw up.error;const row=await db.from("member_story_photos").insert({story_id:s.data.id,storage_path:path,sort_order:i});if(row.error)throw row.error}
+      $("story-create-dialog").close();await loadData();toast("Story posted.");
+    }catch(err){$("story-message").textContent=err.message||"Couldn't post story."}finally{btn.disabled=false}
+  });
+  function openMemberStory(id){const stories=storyCache.filter(s=>s.member_id===id);if(!stories.length){toast("No active story yet.");return}activeStoryPhotos=stories.flatMap(s=>s.photos.map(p=>({...p,caption:s.caption,created_at:s.created_at,member_id:id})));activeStoryIndex=0;renderStoryViewer();$("story-view-dialog").showModal()}
+  function renderStoryViewer(){const p=activeStoryPhotos[activeStoryIndex],profile=profileFor(p.member_id),when=new Date(p.created_at).toLocaleTimeString([],{hour:"numeric",minute:"2-digit"});$("story-view-content").innerHTML='<div class="story-progress"><span style="width:'+((activeStoryIndex+1)/activeStoryPhotos.length*100)+'%"></span></div><div class="story-view-head"><div class="story-view-person">'+avatarHTML(p.member_id)+'<span><b>'+esc(profile.display_name)+'</b><small class="muted"> · '+esc(when)+'</small></span></div><button class="close-btn" data-close-dialog>×</button></div><img class="story-view-photo" src="'+esc(p.url)+'" alt="Story photo"><p class="story-view-caption">'+esc(p.caption||"")+'</p><div class="story-view-controls"><button class="secondary-btn" data-story-prev '+(activeStoryIndex===0?'disabled':'')+'>Previous</button><button class="primary-btn" data-story-next '+(activeStoryIndex===activeStoryPhotos.length-1?'disabled':'')+'>Next</button></div>'}
+  document.addEventListener("click",e=>{if(e.target.closest("[data-story-prev]")&&activeStoryIndex>0){activeStoryIndex--;renderStoryViewer()}if(e.target.closest("[data-story-next]")&&activeStoryIndex<activeStoryPhotos.length-1){activeStoryIndex++;renderStoryViewer()}});
   fillMembers();
   if(!configured){authMessage("Connect Supabase to activate accounts and shared data. Setup guide: README.md.");}
   else {db.auth.getSession().then(async({data})=>{if(data.session){try{const {data:p,error}=await db.from("members").select("id").eq("auth_user_id",data.session.user.id).single();if(error)throw error;currentUser={...member(p.id),authId:data.session.user.id};showApp();await loadData()}catch(e){await db.auth.signOut();authMessage("Your member profile wasn't found. Ask the site admin to check setup.")}}})}

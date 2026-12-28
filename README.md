@@ -18,11 +18,10 @@ Paste and run `supabase/migrations/001_init.sql` in the Supabase SQL Editor.
 Create a unique, long random code for each person. Give each code privately to its matching member. Never commit these codes to GitHub.
 In Supabase SQL Editor, run this once per person, replacing the code and member ID:
 ```sql
-update public.members
-set claim_code_hash = encode(digest('REPLACE_WITH_A_LONG_PRIVATE_CODE','sha256'),'hex')
-where id = 'siaansh' and claimed_at is null;
+insert into public.member_claims(member_id,claim_code_hash)
+values ('siaansh', encode(digest('REPLACE_WITH_A_LONG_PRIVATE_CODE','sha256'),'hex'));
 ```
-Repeat for `atiksh`, `sunny`, `ryan`, and `mahilan`. Only the hash is stored; the claim function clears it after a successful claim.
+Repeat for `atiksh`, `sunny`, `ryan`, and `mahilan`. Only the hash is stored in the private `member_claims` table, which has no browser access. The claim function deletes it after a successful claim.
 
 ## 4. Deploy the claim function
 Install the Supabase CLI, then:
@@ -46,7 +45,7 @@ Open repository Settings → Pages and select GitHub Actions as the deployment s
 | Mahilan | moohi | `mahilan` |
 
 ## Security
-Passwords are managed by Supabase Auth. RLS restricts member-specific writes. The five identities are fixed. GitHub Pages source is public, so do not put setup codes, passwords, or private information in frontend files. Have the database policies reviewed before storing sensitive information.
+Passwords are managed by Supabase Auth. RLS restricts member-specific writes. Claim-code hashes are isolated in a private table and never exposed to signed-in browsers. The app listens for database changes so new plans, RSVPs, and availability updates appear across devices. The five identities are fixed. GitHub Pages source is public, so do not put setup codes, passwords, or private information in frontend files. Have the database policies reviewed before storing sensitive information.
 
 ## Local preview
 ```bash

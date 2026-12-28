@@ -17,6 +17,13 @@
   function prettyDate(value,opts={month:"short",day:"numeric"}){if(!value)return "Date TBD";return new Date(value+"T12:00:00").toLocaleDateString(undefined,opts)}
   function toast(message){const el=$("toast");el.textContent=message;el.classList.add("show");setTimeout(()=>el.classList.remove("show"),2600)}
   function authMessage(message,isError=true){$("auth-message").textContent=message;$("auth-message").style.color=isError?"#ff9b9b":"#75ddb2"}
+  async function sendEmailNotification(payload){
+    try{
+      const {data,error}=await db.functions.invoke("send-hangout-email",{body:payload});
+      if(error||data?.error){console.warn("Email notification was not sent:",error||data?.error);return false}
+      return (data?.sent||0)>0;
+    }catch(error){console.warn("Email notification failed:",error);return false}
+  }
   function fillMembers(){["login-member","claim-member"].forEach(id=>$(id).innerHTML=MEMBERS.map(m=>'<option value="'+m.id+'">'+esc(m.name)+' ('+esc(m.nick)+')</option>').join(""))}
   function switchAuth(tab){document.querySelectorAll("[data-auth-tab]").forEach(b=>b.classList.toggle("active",b.dataset.authTab===tab));$("login-form").classList.toggle("hidden",tab!=="login");$("claim-form").classList.toggle("hidden",tab!=="claim");authMessage("")}
   document.querySelectorAll("[data-auth-tab]").forEach(b=>b.addEventListener("click",()=>switchAuth(b.dataset.authTab)));
@@ -89,19 +96,19 @@
   function openEventDialog(ev=null){$("event-form").reset();$("event-id").value=ev?.id||"";$("event-dialog-title").textContent=ev?"Edit hangout":"Plan a hangout";$("event-title").value=ev?.title||"";$("event-date").value=ev?.event_date||selectedDate;$("event-time").value=ev?.event_time||"";$("event-location").value=ev?.location||"";$("event-description").value=ev?.description||"";$("event-dialog").showModal()}
   document.querySelectorAll("[data-create-event]").forEach(b=>b.addEventListener("click",()=>openEventDialog()));
   document.querySelectorAll("[data-close-dialog]").forEach(b=>b.addEventListener("click",()=>b.closest("dialog").close()));
-  $("event-form").addEventListener("submit",async e=>{e.preventDefault();const id=$("event-id").value;const title=$("event-title").value.trim(),eventDate=$("event-date").value,eventTime=$("event-time").value,location=$("event-location").value.trim();if(!title||!eventDate||!eventTime||!location){$("event-message").textContent="Add a title, date, time, and place before saving.";return}const payload={title,event_date:eventDate,event_time:eventTime,location,description:$("event-description").value.trim()||null,created_by:currentUser.id};$("event-message").textContent="";try{const result=id?await db.from("hangouts").update(payload).eq("id",id).select().single():await db.from("hangouts").insert(payload).select().single();if(result.error)throw result.error;$("event-dialog").close();await loadData();toast(id?"Hangout updated.":"Hangout created.")}catch(err){$("event-message").textContent=err.message}});
+  $("event-form").addEventListener("submit",async e=>{e.preventDefault();const id=$("event-id").value;const title=$("event-title").value.trim(),eventDate=$("event-date").value,eventTime=$("event-time").value,location=$("event-location").value.trim();if(!title||!eventDate||!eventTime||!location){$("event-message").textContent="Add a title, date, time, and place before saving.";return}const payload={title,event_date:eventDate,event_time:eventTime,location,description:$("event-description").value.trim()||null,created_by:currentUser.id};$("event-message").textContent="";try{const result=id?await db.from("hangouts").update(payload).eq("id",id).select().single():await db.from("hangouts").insert(payload).select().single();if(result.error)throw result.error;$("event-dialog").close();await loadData();await sendEmailNotification({kind:id?"updated":"created",hangout:result.data});toast(id?"Hangout updated.":"Hangout created.")}catch(err){$("event-message").textContent=err.message}});
   document.addEventListener("click",async e=>{
     const closeDialog=e.target.closest("[data-close-dialog]");if(closeDialog){e.preventDefault();closeDialog.closest("dialog")?.close();return}
     const edit=e.target.closest("[data-edit-event]");if(edit){const ev=events.find(x=>x.id===edit.dataset.editEvent);if(ev)openEventDialog(ev)}
-    const del=e.target.closest("[data-delete-event]");if(del){if(!confirm("Delete this hangout? This also removes its RSVPs."))return;try{const {error}=await db.from("hangouts").delete().eq("id",del.dataset.deleteEvent);if(error)throw error;await loadData();toast("Hangout deleted.")}catch(err){toast(err.message)}}
+    const del=e.target.closest("[data-delete-event]");if(del){if(!confirm("Delete this hangout? This also removes its RSVPs."))return;try{const cancelledEvent=events.find(x=>x.id===del.dataset.deleteEvent);const {error}=await db.from("hangouts").delete().eq("id",del.dataset.deleteEvent);if(error)throw error;if(cancelledEvent)await sendEmailNotification({kind:"cancelled",hangout:cancelledEvent});await loadData();toast("Hangout deleted.")}catch(err){toast(err.message)}}
     const day=e.target.closest("[data-day]");if(day){selectedDate=day.dataset.day;renderCalendar()}
-    const detailRsvp=e.target.closest("[data-detail-rsvp]");if(detailRsvp){try{const {error}=await db.from("rsvps").upsert({hangout_id:detailRsvp.dataset.eventId,member_id:currentUser.id,status:detailRsvp.dataset.detailRsvp,updated_at:new Date().toISOString()},{onConflict:"hangout_id,member_id"});if(error)throw error;await loadData();await openDetail(detailRsvp.dataset.eventId);toast("Your response was saved.")}catch(err){toast(err.message||"Couldn't save your response.")}}
+    const detailRsvp=e.target.closest("[data-detail-rsvp]");if(detailRsvp){try{const {error}=await db.from("rsvps").upsert({hangout_id:detailRsvp.dataset.eventId,member_id:currentUser.id,status:detailRsvp.dataset.detailRsvp,updated_at:new Date().toISOString()},{onConflict:"hangout_id,member_id"});if(error)throw error;const targetEvent=events.find(x=>x.id===detailRsvp.dataset.eventId);if(targetEvent)await sendEmailNotification({kind:"rsvp",hangout:targetEvent,status:detailRsvp.dataset.detailRsvp});await loadData();await openDetail(detailRsvp.dataset.eventId);toast("Your response was saved.")}catch(err){toast(err.message||"Couldn't save your response.")}}
   });
   document.addEventListener("change",async e=>{
     const rsvp=e.target.closest("select[data-rsvp]");if(!rsvp)return;
     const selectedStatus=rsvp.value;
     rsvp.disabled=true;
-    try{const {error}=await db.from("rsvps").upsert({hangout_id:rsvp.dataset.rsvp,member_id:currentUser.id,status:selectedStatus,updated_at:new Date().toISOString()},{onConflict:"hangout_id,member_id"});if(error)throw error;await loadData();toast("RSVP saved.")}
+    try{const targetEvent=events.find(x=>x.id===rsvp.dataset.rsvp);const {error}=await db.from("rsvps").upsert({hangout_id:rsvp.dataset.rsvp,member_id:currentUser.id,status:selectedStatus,updated_at:new Date().toISOString()},{onConflict:"hangout_id,member_id"});if(error)throw error;if(targetEvent)await sendEmailNotification({kind:"rsvp",hangout:targetEvent,status:selectedStatus});await loadData();toast("RSVP saved.")}
     catch(err){toast(err.message||"Couldn't save RSVP.");await loadData()}
   });
   async function openDetail(id){

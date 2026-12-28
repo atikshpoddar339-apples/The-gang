@@ -28,3 +28,7 @@
 .mini-story-ring .avatar{border:2px solid var(--surface)}
 .mini-story-arrow{font-size:10px;color:#aabaff;white-space:nowrap}
 .user-chip .avatar{overflow:hidden;flex:none}
+
+/* Make the story ring win over the member avatar button's default background */
+.member-card .member-avatar-button.story-ring{padding:3px;background:linear-gradient(135deg,#ffad45 0%,#f05b9b 48%,#865bff 100%);border-radius:50%;box-shadow:0 0 0 1px rgba(255,255,255,.08)}
+.member-card .member-avatar-button.story-ring .avatar{border:3px solid var(--surface);border-radius:50%}

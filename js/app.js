@@ -40,18 +40,27 @@
   }
   function pushScope(){return new URL("./",document.baseURI).pathname}
   async function syncNotifButton(){
-    const btn=$("notif-toggle");
-    if(!btn)return;
+    const buttons=[$("notif-toggle"),$("settings-notif-toggle")].filter(Boolean);
+    const status=$("notification-status"),help=$("notification-help");
     const supported="serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
-    if(!supported){btn.classList.add("hidden");return}
-    btn.classList.remove("hidden");
-    if(Notification.permission==="denied"){btn.textContent="Notifications blocked";btn.disabled=true;return}
-    btn.disabled=false;
+    if(!supported){
+      buttons.forEach(btn=>{btn.textContent="Not supported";btn.disabled=true});
+      if(status)status.textContent="Push notifications aren't supported in this browser.";
+      if(help)help.textContent="Try a recent version of Chrome, Edge, or Firefox.";
+      return;
+    }
     try{
       const reg=await navigator.serviceWorker.getRegistration(pushScope());
       const sub=reg?await reg.pushManager.getSubscription():null;
-      btn.textContent=sub?"Disable notifications":"Enable notifications";
-    }catch(error){console.warn("Could not check push subscription:",error);btn.textContent="Enable notifications"}
+      const enabled=!!sub && Notification.permission==="granted";
+      buttons.forEach(btn=>{btn.textContent=enabled?"Disable notifications":"Enable notifications";btn.disabled=Notification.permission==="denied"});
+      if(status)status.textContent=enabled?"Notifications are enabled on this device":Notification.permission==="denied"?"Notifications are blocked by your browser":"Notifications are currently off";
+      if(help)help.textContent=Notification.permission==="denied"?"Allow notifications in your browser's site settings, then refresh.":enabled?"This device is subscribed to push notifications.":"Turn them on to get hangout and group updates.";
+    }catch(error){
+      console.warn("Could not check push subscription:",error);
+      buttons.forEach(btn=>{btn.textContent="Enable notifications";btn.disabled=false});
+      if(status)status.textContent="Couldn't check notification settings.";
+    }
   }
   async function sendPushNotification(payload){
     if(currentUser?.id==="test")return false;
@@ -183,18 +192,22 @@
     storyCache=await Promise.all((sr.data||[]).map(async s=>({...s,photos:await Promise.all(photos.filter(p=>p.story_id===s.id).map(async p=>{const x=await db.storage.from("member-media").createSignedUrl(p.storage_path,3600);return {...p,url:x.data?.signedUrl||null}}))})));
     storyCache=storyCache.filter(s=>s.photos.some(p=>p.url));
   }
-  function showApp(){ setTest(currentUser.id==="atiksh"||currentUser.id==="test");$("auth-screen").classList.add("hidden");$("app").classList.remove("hidden");const p=profileFor(currentUser.id);$("user-name").textContent=p.display_name;$("user-nickname").textContent="@"+currentUser.nick;$("user-avatar").outerHTML=avatarHTML(currentUser.id).replace('class="avatar"','class="avatar" id="user-avatar"');$("today-label").textContent=new Date().toLocaleDateString(undefined,{weekday:"short",month:"short",day:"numeric"});startLiveUpdates();syncNotifButton(); }
-  $("logout-btn").addEventListener("click",async()=>{if(db){if(liveChannel)await db.removeChannel(liveChannel);if(presenceChannel){await presenceChannel.untrack();await db.removeChannel(presenceChannel);presenceChannel=null;}onlineMembers.clear();await db.auth.signOut()}currentUser=null;setTest(testLink);fillMembers();$("app").classList.add("hidden");$("auth-screen").classList.remove("hidden");$("login-password").value=""});
-  $("notif-toggle").addEventListener("click",async()=>{
-    const btn=$("notif-toggle");btn.disabled=true;
+  function showApp(){ setTest(currentUser.id==="atiksh"||currentUser.id==="test");$("auth-screen").classList.add("hidden");$("app").classList.remove("hidden");const p=profileFor(currentUser.id);$("user-name").textContent=p.display_name;$("user-nickname").textContent="@"+currentUser.nick;$("user-avatar").outerHTML=avatarHTML(currentUser.id).replace('class="avatar"','class="avatar" id="user-avatar"');$("today-label").textContent=new Date().toLocaleDateString(undefined,{weekday:"short",month:"short",day:"numeric"});startLiveUpdates();renderSettingsProfile();syncNotifButton(); }
+  async function logoutCurrentUser(){if(db){if(liveChannel)await db.removeChannel(liveChannel);if(presenceChannel){await presenceChannel.untrack();await db.removeChannel(presenceChannel);presenceChannel=null;}onlineMembers.clear();await db.auth.signOut()}currentUser=null;setTest(testLink);fillMembers();$("app").classList.add("hidden");$("auth-screen").classList.remove("hidden");$("login-password").value=""}
+  $("logout-btn").addEventListener("click",logoutCurrentUser);
+  $("settings-logout-btn").addEventListener("click",logoutCurrentUser);
+  async function togglePushNotifications(btn){
+    btn.disabled=true;
     try{
       const registration=await navigator.serviceWorker.getRegistration(pushScope());
       const existing=registration?await registration.pushManager.getSubscription():null;
       if(existing)await disablePushNotifications();else await enablePushNotifications();
     }catch(error){toast(error.message||"Notification setup failed.");console.error("Push notification setup:",error)}
-    finally{btn.disabled=false;await syncNotifButton()}
-  });
-  function goPage(page){document.querySelectorAll(".page").forEach(p=>p.classList.toggle("active",p.id===page+"-page"));document.querySelectorAll(".nav-item").forEach(b=>b.classList.toggle("active",b.dataset.page===page));const labels={dashboard:["YOUR SPACE","Overview"],hangouts:["MAKE PLANS","Hangouts"],calendar:["THE SCHEDULE","Calendar"],members:["THE LINEUP","The members"]};$("page-eyebrow").textContent=labels[page][0];$("page-title").textContent=labels[page][1];if(page==="calendar")renderCalendar()}
+    finally{await syncNotifButton()}
+  }
+  $("notif-toggle").addEventListener("click",e=>togglePushNotifications(e.currentTarget));
+  $("settings-notif-toggle").addEventListener("click",e=>togglePushNotifications(e.currentTarget));
+  function goPage(page){document.querySelectorAll(".page").forEach(p=>p.classList.toggle("active",p.id===page+"-page"));document.querySelectorAll(".nav-item").forEach(b=>b.classList.toggle("active",b.dataset.page===page));const labels={dashboard:["YOUR SPACE","Overview"],hangouts:["MAKE PLANS","Hangouts"],calendar:["THE SCHEDULE","Calendar"],members:["THE LINEUP","The members"],settings:["YOUR ACCOUNT","Settings"]};$("page-eyebrow").textContent=labels[page][0];$("page-title").textContent=labels[page][1];if(page==="calendar")renderCalendar();if(page==="settings"){renderSettingsProfile();syncNotifButton()}}
   document.querySelectorAll(".nav-item").forEach(b=>b.addEventListener("click",()=>goPage(b.dataset.page)));
   document.querySelectorAll("[data-page-link]").forEach(b=>b.addEventListener("click",()=>goPage(b.dataset.pageLink)));
   function sortedEvents(){return [...events].sort((a,b)=>(a.event_date||"").localeCompare(b.event_date||""))}
@@ -222,6 +235,13 @@
   }
   function renderSelectedDay(){const dayEvents=events.filter(e=>e.event_date===selectedDate);$("calendar-selected").innerHTML='<p class="eyebrow">'+prettyDate(selectedDate,{weekday:"long",month:"long",day:"numeric",year:"numeric"})+'</p><h3>'+ (dayEvents.length?dayEvents.length+' plan'+(dayEvents.length===1?"":"s"):"Nothing planned yet")+'</h3>'+(dayEvents.length?'<div class="event-list">'+dayEvents.map(eventRow).join("")+'</div>':'<p class="muted">No hangouts on this day. Maybe make one?</p>')}
   $("prev-month").addEventListener("click",()=>{currentMonth.setMonth(currentMonth.getMonth()-1);renderCalendar()});$("next-month").addEventListener("click",()=>{currentMonth.setMonth(currentMonth.getMonth()+1);renderCalendar()});
+  function renderSettingsProfile(){
+    if(!currentUser)return;
+    const p=profileFor(currentUser.id);
+    $("settings-avatar").outerHTML=avatarHTML(currentUser.id).replace('class="avatar"','class="avatar settings-avatar" id="settings-avatar"');
+    $("settings-display-name").textContent=p.display_name;
+    $("settings-handle").textContent="@"+currentUser.nick;
+  }
   function renderMembers(){
     const self=profileFor(currentUser.id);$("user-name").textContent=self.display_name;$("user-avatar").outerHTML=avatarHTML(currentUser.id).replace('class="avatar"','class="avatar" id="user-avatar"');
     $("members-grid").innerHTML=MEMBERS.map(m=>{
@@ -270,7 +290,7 @@
     btn.disabled=true;$("profile-message").textContent="Saving…";
     try{let avatar_path=profileFor(currentUser.id).avatar_path;if(file){avatar_path='avatars/'+currentUser.id+'/'+crypto.randomUUID()+'.'+imageExt(file);const up=await db.storage.from("member-media").upload(avatar_path,file,{contentType:file.type});if(up.error)throw up.error}
       const r=await db.from("members").update({display_name,avatar_path}).eq("id",currentUser.id);if(r.error)throw r.error;
-      $("profile-dialog").close();await loadData();toast("Profile updated.");
+      $("profile-dialog").close();await loadData();renderSettingsProfile();toast("Profile updated.");
     }catch(err){$("profile-message").textContent=err.message||"Couldn't save profile."}finally{btn.disabled=false}
   });
   $("story-form").addEventListener("submit",async e=>{

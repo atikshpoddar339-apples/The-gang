@@ -104,8 +104,14 @@
     const edit=e.target.closest("[data-edit-event]");if(edit){const ev=events.find(x=>x.id===edit.dataset.editEvent);if(ev)openEventDialog(ev)}
     const del=e.target.closest("[data-delete-event]");if(del){if(!confirm("Delete this hangout? This also removes its RSVPs."))return;try{const {error}=await db.from("hangouts").delete().eq("id",del.dataset.deleteEvent);if(error)throw error;await loadData();toast("Hangout deleted.")}catch(err){toast(err.message)}}
     const day=e.target.closest("[data-day]");if(day){selectedDate=day.dataset.day;renderCalendar()}
-    const rsvp=e.target.closest("[data-rsvp]");if(rsvp){try{const {error}=await db.from("rsvps").upsert({hangout_id:rsvp.dataset.rsvp,member_id:currentUser.id,status:rsvp.value,updated_at:new Date().toISOString()},{onConflict:"hangout_id,member_id"});if(error)throw error;await loadData();toast("RSVP saved.")}catch(err){toast(err.message)}}
     const detailRsvp=e.target.closest("[data-detail-rsvp]");if(detailRsvp){try{const {error}=await db.from("rsvps").upsert({hangout_id:detailRsvp.dataset.eventId,member_id:currentUser.id,status:detailRsvp.dataset.detailRsvp,updated_at:new Date().toISOString()},{onConflict:"hangout_id,member_id"});if(error)throw error;await loadData();await openDetail(detailRsvp.dataset.eventId);toast("Your response was saved.")}catch(err){toast(err.message||"Couldn't save your response.")}}
+  });
+  document.addEventListener("change",async e=>{
+    const rsvp=e.target.closest("select[data-rsvp]");if(!rsvp)return;
+    const selectedStatus=rsvp.value;
+    rsvp.disabled=true;
+    try{const {error}=await db.from("rsvps").upsert({hangout_id:rsvp.dataset.rsvp,member_id:currentUser.id,status:selectedStatus,updated_at:new Date().toISOString()},{onConflict:"hangout_id,member_id"});if(error)throw error;await loadData();toast("RSVP saved.")}
+    catch(err){toast(err.message||"Couldn't save RSVP.");await loadData()}
   });
   async function openDetail(id){
     const ev=events.find(x=>x.id===id);if(!ev)return;

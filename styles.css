@@ -32,3 +32,7 @@
 /* Make the story ring win over the member avatar button's default background */
 .member-card .member-avatar-button.story-ring{padding:3px;background:linear-gradient(135deg,#ffad45 0%,#f05b9b 48%,#865bff 100%);border-radius:50%;box-shadow:0 0 0 1px rgba(255,255,255,.08)}
 .member-card .member-avatar-button.story-ring .avatar{border:3px solid var(--surface);border-radius:50%}
+
+
+/* Live online presence */
+.presence-label{display:inline-flex;align-items:center;gap:7px;margin-top:12px;color:var(--muted);font-size:10px;font-weight:600}.presence-label i{width:7px;height:7px;border-radius:50%;background:#667085;display:inline-block;box-shadow:0 0 0 3px rgba(102,112,133,.12)}.presence-label.is-online{color:#80dfb4}.presence-label.is-online i{background:#39d98a;box-shadow:0 0 0 3px rgba(57,217,138,.14),0 0 10px rgba(57,217,138,.35)}

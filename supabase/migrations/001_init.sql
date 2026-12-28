@@ -105,3 +105,17 @@ grant select,insert,update on public.availability to authenticated;
 -- insert into public.member_claims(member_id,claim_code_hash)
 -- values ('siaansh', encode(digest('YOUR_PRIVATE_CODE','sha256'),'hex'));
 -- Repeat for atiksh, sunny, ryan, and mahilan.
+
+-- Enable live cross-device updates for the app's shared tables.
+do $$
+begin
+  if not exists (select 1 from pg_publication_tables where pubname='supabase_realtime' and schemaname='public' and tablename='hangouts') then
+    alter publication supabase_realtime add table public.hangouts;
+  end if;
+  if not exists (select 1 from pg_publication_tables where pubname='supabase_realtime' and schemaname='public' and tablename='rsvps') then
+    alter publication supabase_realtime add table public.rsvps;
+  end if;
+  if not exists (select 1 from pg_publication_tables where pubname='supabase_realtime' and schemaname='public' and tablename='availability') then
+    alter publication supabase_realtime add table public.availability;
+  end if;
+end $$;

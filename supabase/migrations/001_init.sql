@@ -26,6 +26,7 @@ create table if not exists public.member_claims (
   created_at timestamptz not null default now()
 );
 alter table public.member_claims enable row level security;
+revoke all on public.member_claims from anon, authenticated;
 
 create table if not exists public.hangouts (
   id uuid primary key default gen_random_uuid(),

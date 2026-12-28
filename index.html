@@ -17,7 +17,7 @@
       <div class="brand-mark">BG<span>•</span></div>
       <p class="eyebrow">THE BOYS GANG</p>
       <h1>Your hangout HQ.</h1>
-      <p class="muted auth-intro">The place to make plans, check who's free, and actually get everyone together.</p>
+      <p class="muted auth-intro">The place to make plans, share your RSVP, and actually get everyone together.</p>
       <div class="auth-tabs">
         <button class="tab active" data-auth-tab="login">Log in</button>
         <button class="tab" data-auth-tab="claim">First time here?</button>
@@ -53,7 +53,6 @@
         <button class="nav-item active" data-page="dashboard"><span class="nav-icon">⌂</span> Overview</button>
         <button class="nav-item" data-page="hangouts"><span class="nav-icon">✳</span> Hangouts</button>
         <button class="nav-item" data-page="calendar"><span class="nav-icon">▦</span> Calendar</button>
-        <button class="nav-item" data-page="availability"><span class="nav-icon">◷</span> Availability</button>
         <button class="nav-item" data-page="members"><span class="nav-icon">◎</span> The members</button>
       </nav>
       <div class="sidebar-bottom">
@@ -77,7 +76,7 @@
         </div>
         <div class="content-grid">
           <section class="panel"><div class="panel-heading"><div><p class="eyebrow">COMING UP</p><h3>Next hangouts</h3></div><button class="text-btn" data-page-link="hangouts">View all →</button></div><div id="dashboard-events" class="event-list empty-state">No plans yet. Be the first to make one.</div></section>
-          <section class="panel"><div class="panel-heading"><div><p class="eyebrow">THE SQUAD</p><h3>Who's around?</h3></div><button class="text-btn" data-page-link="availability">Availability →</button></div><div id="dashboard-members" class="member-mini-list"></div></section>
+          <section class="panel"><div class="panel-heading"><div><p class="eyebrow">THE SQUAD</p><h3>The members</h3></div><button class="text-btn" data-page-link="members">Meet the squad →</button></div><div id="dashboard-members" class="member-mini-list"></div></section>
         </div>
         <section class="panel activity-panel"><div class="panel-heading"><div><p class="eyebrow">LATEST</p><h3>Group plans</h3></div></div><div id="activity-list" class="activity-list muted">Activity will show up here as plans are created.</div></section>
       </section>
@@ -91,12 +90,6 @@
         <div class="calendar-toolbar"><div><p class="muted">See what's happening and when.</p></div><div class="calendar-controls"><button id="prev-month" class="icon-btn" aria-label="Previous month">←</button><h3 id="calendar-month"></h3><button id="next-month" class="icon-btn" aria-label="Next month">→</button></div><button class="primary-btn" data-create-event>＋ Add plan</button></div>
         <div class="calendar-wrap"><div class="calendar-grid calendar-weekdays"><span>Sun</span><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span></div><div id="calendar-days" class="calendar-grid calendar-days"></div></div>
         <div id="calendar-selected" class="panel selected-day"><p class="eyebrow">SELECTED DAY</p><h3>Pick a date</h3><p class="muted">Choose a day to see its plans.</p></div>
-      </section>
-
-      <section id="availability-page" class="page">
-        <div class="section-toolbar"><div><p class="muted">Update your status so the group knows when you're free.</p></div><button id="availability-refresh" class="secondary-btn">Refresh</button></div>
-        <div class="panel"><div class="panel-heading"><div><p class="eyebrow">SQUAD CHECK-IN</p><h3>Availability board</h3></div></div><div id="availability-board" class="availability-board"></div></div>
-        <div class="panel availability-self"><div><p class="eyebrow">YOUR STATUS</p><h3>What's your vibe?</h3></div><div class="status-buttons"><button data-status="free" class="status-choice">Free</button><button data-status="maybe" class="status-choice">Maybe</button><button data-status="busy" class="status-choice">Busy</button></div></div>
       </section>
 
       <section id="members-page" class="page">

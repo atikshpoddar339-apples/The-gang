@@ -100,6 +100,7 @@
   document.querySelectorAll("[data-close-dialog]").forEach(b=>b.addEventListener("click",()=>b.closest("dialog").close()));
   $("event-form").addEventListener("submit",async e=>{e.preventDefault();const id=$("event-id").value;const payload={title:$("event-title").value.trim(),event_date:$("event-date").value,event_time:$("event-time").value||null,location:$("event-location").value.trim()||null,description:$("event-description").value.trim()||null,created_by:currentUser.id};try{const result=id?await db.from("hangouts").update(payload).eq("id",id).select().single():await db.from("hangouts").insert(payload).select().single();if(result.error)throw result.error;$("event-dialog").close();await loadData();toast(id?"Hangout updated.":"Hangout created.")}catch(err){$("event-message").textContent=err.message}});
   document.addEventListener("click",async e=>{
+    const closeDialog=e.target.closest("[data-close-dialog]");if(closeDialog){e.preventDefault();closeDialog.closest("dialog")?.close();return}
     const edit=e.target.closest("[data-edit-event]");if(edit){const ev=events.find(x=>x.id===edit.dataset.editEvent);if(ev)openEventDialog(ev)}
     const del=e.target.closest("[data-delete-event]");if(del){if(!confirm("Delete this hangout? This also removes its RSVPs."))return;try{const {error}=await db.from("hangouts").delete().eq("id",del.dataset.deleteEvent);if(error)throw error;await loadData();toast("Hangout deleted.")}catch(err){toast(err.message)}}
     const day=e.target.closest("[data-day]");if(day){selectedDate=day.dataset.day;renderCalendar()}

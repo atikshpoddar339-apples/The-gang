@@ -62,6 +62,8 @@
     liveChannel=db.channel("boys-gang-live")
       .on("postgres_changes",{event:"*",schema:"public",table:"hangouts"},()=>loadData().catch(e=>toast(e.message)))
       .on("postgres_changes",{event:"*",schema:"public",table:"rsvps"},()=>loadData().catch(e=>toast(e.message)))
+      .on("postgres_changes",{event:"*",schema:"public",table:"member_stories"},()=>loadData().catch(e=>toast(e.message)))
+      .on("postgres_changes",{event:"*",schema:"public",table:"member_story_photos"},()=>loadData().catch(e=>toast(e.message)))
       .subscribe();
     if(presenceChannel)db.removeChannel(presenceChannel);
     onlineMembers=new Set();

@@ -22,12 +22,14 @@
   document.querySelectorAll("[data-auth-tab]").forEach(b=>b.addEventListener("click",()=>switchAuth(b.dataset.authTab)));
   function internalEmail(id){return id+"@members.theboysgang.invalid"}
   async function loadData(){
-    const [ev,av]=await Promise.all([
+    const [ev,av,rv]=await Promise.all([
       db.from("hangouts").select("*").order("event_date",{ascending:true}),
-      db.from("availability").select("*")
+      db.from("availability").select("*"),
+      db.from("rsvps").select("*")
     ]);
-    if(ev.error) throw ev.error;if(av.error) throw av.error;
-    events=ev.data||[];availability=av.data||[];
+    if(ev.error) throw ev.error;if(av.error) throw av.error;if(rv.error) throw rv.error;
+    events=(ev.data||[]).map(event=>({...event,rsvps:(rv.data||[]).filter(r=>r.hangout_id===event.id)}));
+    availability=av.data||[];
     renderAll();
   }
   async function login(id,password){
@@ -46,8 +48,17 @@
   }
   $("login-form").addEventListener("submit",async e=>{e.preventDefault();if(!db){authMessage("Supabase isn't configured yet. Follow the setup steps in README.md.");return}const btn=e.submitter;btn.disabled=true;authMessage("Logging you in…",false);try{await login($("login-member").value,$("login-password").value)}catch(err){authMessage(err.message||"Login failed.")}finally{btn.disabled=false}});
   $("claim-form").addEventListener("submit",async e=>{e.preventDefault();if(!db){authMessage("Supabase isn't configured yet. Follow the setup steps in README.md.");return}if($("claim-password").value!==$("claim-confirm").value){authMessage("Those passwords don't match.");return}if($("claim-password").value.length<8){authMessage("Use at least 8 characters.");return}const btn=e.submitter;btn.disabled=true;authMessage("Securing your account…",false);try{await claim($("claim-member").value,$("claim-code").value,$("claim-password").value)}catch(err){authMessage(err.message||"Could not claim account.")}finally{btn.disabled=false}});
-  function showApp(){ $("auth-screen").classList.add("hidden");$("app").classList.remove("hidden");$("user-name").textContent=currentUser.name;$("user-nickname").textContent="@"+currentUser.nick;$("user-avatar").textContent=currentUser.name[0];$("user-avatar").style.background=currentUser.color;$("today-label").textContent=new Date().toLocaleDateString(undefined,{weekday:"short",month:"short",day:"numeric"}); }
-  $("logout-btn").addEventListener("click",async()=>{if(db)await db.auth.signOut();currentUser=null;$("app").classList.add("hidden");$("auth-screen").classList.remove("hidden");$("login-password").value=""});
+  let liveChannel=null;
+  function startLiveUpdates(){
+    if(liveChannel)db.removeChannel(liveChannel);
+    liveChannel=db.channel("boys-gang-live")
+      .on("postgres_changes",{event:"*",schema:"public",table:"hangouts"},()=>loadData().catch(e=>toast(e.message)))
+      .on("postgres_changes",{event:"*",schema:"public",table:"rsvps"},()=>loadData().catch(e=>toast(e.message)))
+      .on("postgres_changes",{event:"*",schema:"public",table:"availability"},()=>loadData().catch(e=>toast(e.message)))
+      .subscribe();
+  }
+  function showApp(){ $("auth-screen").classList.add("hidden");$("app").classList.remove("hidden");$("user-name").textContent=currentUser.name;$("user-nickname").textContent="@"+currentUser.nick;$("user-avatar").textContent=currentUser.name[0];$("user-avatar").style.background=currentUser.color;$("today-label").textContent=new Date().toLocaleDateString(undefined,{weekday:"short",month:"short",day:"numeric"});startLiveUpdates(); }
+  $("logout-btn").addEventListener("click",async()=>{if(db){if(liveChannel)await db.removeChannel(liveChannel);await db.auth.signOut()}currentUser=null;$("app").classList.add("hidden");$("auth-screen").classList.remove("hidden");$("login-password").value=""});
   function goPage(page){document.querySelectorAll(".page").forEach(p=>p.classList.toggle("active",p.id===page+"-page"));document.querySelectorAll(".nav-item").forEach(b=>b.classList.toggle("active",b.dataset.page===page));const labels={dashboard:["YOUR SPACE","Overview"],hangouts:["MAKE PLANS","Hangouts"],calendar:["THE SCHEDULE","Calendar"],availability:["SQUAD CHECK-IN","Availability"],members:["THE LINEUP","The members"]};$("page-eyebrow").textContent=labels[page][0];$("page-title").textContent=labels[page][1];if(page==="calendar")renderCalendar()}
   document.querySelectorAll(".nav-item").forEach(b=>b.addEventListener("click",()=>goPage(b.dataset.page)));
   document.querySelectorAll("[data-page-link]").forEach(b=>b.addEventListener("click",()=>goPage(b.dataset.pageLink)));

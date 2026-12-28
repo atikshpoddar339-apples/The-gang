@@ -16,3 +16,15 @@
 .modal-card input[type="time"]::-webkit-datetime-edit-hour-field:focus,.modal-card input[type="time"]::-webkit-datetime-edit-minute-field:focus{background:#344568;color:white}
 
 .member-card .member-avatar-button{border:0;padding:0;background:none;border-radius:18px;display:inline-flex}.member-card .avatar{width:58px;height:58px;border-radius:18px;overflow:hidden}.avatar img,.member-avatar-img{width:100%;height:100%;object-fit:cover;display:block}.member-actions{display:flex;gap:8px;margin-top:16px;flex-wrap:wrap}.story-ring{padding:3px;border-radius:50%;background:linear-gradient(135deg,#ffbd59,#ec5b9b,#8c6cff)}.story-ring .avatar{border:3px solid var(--surface)}.story-add-btn{background:#202a3e;color:#cbd7ff;border:1px solid #34415c;padding:8px 10px;border-radius:9px;font-size:10px}.story-view-card{width:min(92vw,520px);padding:16px}.story-view-photo{width:100%;max-height:62vh;object-fit:contain;border-radius:13px;background:#080a10}.story-view-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}.story-view-person{display:flex;align-items:center;gap:10px}.story-view-person .avatar{width:36px;height:36px;overflow:hidden}.story-view-caption{font-size:13px;line-height:1.5;color:#dce3f3;min-height:20px;margin:12px 2px}.story-view-controls{display:flex;justify-content:space-between;gap:10px;margin-top:12px}.story-view-controls button{flex:1}.story-progress{height:3px;background:#30394c;border-radius:9px;margin-bottom:12px;overflow:hidden}.story-progress span{display:block;height:100%;background:#9eb2ff}
+
+/* Overview member stories */
+.mini-member-button{width:100%;display:flex;align-items:center;gap:10px;text-align:left;border:0;background:transparent;color:inherit;padding:4px 2px;border-radius:11px}
+.mini-member-button:hover{background:#1b2332}
+.mini-member-button .avatar{width:34px;height:34px;border-radius:11px;overflow:hidden;flex:none}
+.mini-member-button .mini-member-copy{min-width:0;flex:1}
+.mini-member-button .mini-member-copy b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mini-member-button .mini-member-copy small{display:block;color:var(--muted);font-size:10px;margin-top:3px}
+.mini-story-ring{padding:2px;border-radius:13px;background:linear-gradient(135deg,#ffbd59,#ec5b9b,#8c6cff);flex:none}
+.mini-story-ring .avatar{border:2px solid var(--surface)}
+.mini-story-arrow{font-size:10px;color:#aabaff;white-space:nowrap}
+.user-chip .avatar{overflow:hidden;flex:none}

@@ -32,6 +32,67 @@
       return (data?.sent||0)>0;
     }catch(error){console.warn("Email notification failed:",error);return false}
   }
+  const PUSH_PUBLIC_KEY="BFI1xn3s_BkeVWtuwi_1U8zTUCG7yKRRwOIJ0tvYcxZLODbFa93VhmiZ2r4NaXfCUIzg0GX3ar6rXAAE0TpOUuk";
+  function pushKeyBytes(value){
+    const padding="=".repeat((4-value.length%4)%4);
+    const base64=(value+padding).replace(/-/g,"+").replace(/_/g,"/");
+    return Uint8Array.from(atob(base64),c=>c.charCodeAt(0));
+  }
+  function pushScope(){return new URL("./",document.baseURI).pathname}
+  async function syncNotifButton(){
+    const btn=$("notif-toggle");
+    if(!btn)return;
+    const supported="serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+    if(!supported){btn.classList.add("hidden");return}
+    btn.classList.remove("hidden");
+    if(Notification.permission==="denied"){btn.textContent="Notifications blocked";btn.disabled=true;return}
+    btn.disabled=false;
+    try{
+      const reg=await navigator.serviceWorker.getRegistration(pushScope());
+      const sub=reg?await reg.pushManager.getSubscription():null;
+      btn.textContent=sub?"Disable notifications":"Enable notifications";
+    }catch(error){console.warn("Could not check push subscription:",error);btn.textContent="Enable notifications"}
+  }
+  async function sendPushNotification(payload){
+    if(currentUser?.id==="test")return false;
+    try{
+      const {data,error}=await db.functions.invoke("send-push",{body:payload});
+      if(error||data?.error){console.warn("Push notification was not sent:",error||data?.error);return false}
+      return (data?.sent||0)>0;
+    }catch(error){console.warn("Push notification failed:",error);return false}
+  }
+  async function enablePushNotifications(){
+    if(!("serviceWorker" in navigator)||!("PushManager" in window)||!("Notification" in window)){
+      throw new Error("This browser does not support push notifications.");
+    }
+    const permission=await Notification.requestPermission();
+    if(permission!=="granted")throw new Error(permission==="denied"?"Notifications are blocked in browser settings.":"Notification permission was not granted.");
+    const registration=await navigator.serviceWorker.register(new URL("sw.js",document.baseURI),{scope:pushScope()});
+    await navigator.serviceWorker.ready;
+    let subscription=await registration.pushManager.getSubscription();
+    if(!subscription){
+      subscription=await registration.pushManager.subscribe({
+        userVisibleOnly:true,
+        applicationServerKey:pushKeyBytes(PUSH_PUBLIC_KEY)
+      });
+    }
+    const {data,error}=await db.functions.invoke("save-push-subscription",{body:{subscription:subscription.toJSON()}});
+    if(error||data?.error)throw new Error(data?.error||error.message||"Could not save this device.");
+    await syncNotifButton();
+    toast("Notifications enabled on this device.");
+  }
+  async function disablePushNotifications(){
+    const registration=await navigator.serviceWorker.getRegistration(pushScope());
+    const subscription=registration?await registration.pushManager.getSubscription():null;
+    if(subscription){
+      const endpoint=subscription.endpoint;
+      const {error}=await db.from("push_subscriptions").delete().eq("endpoint",endpoint);
+      if(error)throw error;
+      await subscription.unsubscribe();
+    }
+    await syncNotifButton();
+    toast("Notifications disabled on this device.");
+  }
   function fillMembers(){["login-member","claim-member"].forEach(id=>$(id).innerHTML=MEMBERS.map(m=>'<option value="'+m.id+'">'+esc(m.name)+' ('+esc(m.nick)+')</option>').join(""))}
   function switchAuth(tab){document.querySelectorAll("[data-auth-tab]").forEach(b=>b.classList.toggle("active",b.dataset.authTab===tab));$("login-form").classList.toggle("hidden",tab!=="login");$("claim-form").classList.toggle("hidden",tab!=="claim");authMessage("")}
   document.querySelectorAll("[data-auth-tab]").forEach(b=>b.addEventListener("click",()=>switchAuth(b.dataset.authTab)));
@@ -122,8 +183,17 @@
     storyCache=await Promise.all((sr.data||[]).map(async s=>({...s,photos:await Promise.all(photos.filter(p=>p.story_id===s.id).map(async p=>{const x=await db.storage.from("member-media").createSignedUrl(p.storage_path,3600);return {...p,url:x.data?.signedUrl||null}}))})));
     storyCache=storyCache.filter(s=>s.photos.some(p=>p.url));
   }
-  function showApp(){ setTest(currentUser.id==="atiksh"||currentUser.id==="test");$("auth-screen").classList.add("hidden");$("app").classList.remove("hidden");const p=profileFor(currentUser.id);$("user-name").textContent=p.display_name;$("user-nickname").textContent="@"+currentUser.nick;$("user-avatar").outerHTML=avatarHTML(currentUser.id).replace('class="avatar"','class="avatar" id="user-avatar"');$("today-label").textContent=new Date().toLocaleDateString(undefined,{weekday:"short",month:"short",day:"numeric"});startLiveUpdates(); }
+  function showApp(){ setTest(currentUser.id==="atiksh"||currentUser.id==="test");$("auth-screen").classList.add("hidden");$("app").classList.remove("hidden");const p=profileFor(currentUser.id);$("user-name").textContent=p.display_name;$("user-nickname").textContent="@"+currentUser.nick;$("user-avatar").outerHTML=avatarHTML(currentUser.id).replace('class="avatar"','class="avatar" id="user-avatar"');$("today-label").textContent=new Date().toLocaleDateString(undefined,{weekday:"short",month:"short",day:"numeric"});startLiveUpdates();syncNotifButton(); }
   $("logout-btn").addEventListener("click",async()=>{if(db){if(liveChannel)await db.removeChannel(liveChannel);if(presenceChannel){await presenceChannel.untrack();await db.removeChannel(presenceChannel);presenceChannel=null;}onlineMembers.clear();await db.auth.signOut()}currentUser=null;setTest(testLink);fillMembers();$("app").classList.add("hidden");$("auth-screen").classList.remove("hidden");$("login-password").value=""});
+  $("notif-toggle").addEventListener("click",async()=>{
+    const btn=$("notif-toggle");btn.disabled=true;
+    try{
+      const registration=await navigator.serviceWorker.getRegistration(pushScope());
+      const existing=registration?await registration.pushManager.getSubscription():null;
+      if(existing)await disablePushNotifications();else await enablePushNotifications();
+    }catch(error){toast(error.message||"Notification setup failed.");console.error("Push notification setup:",error)}
+    finally{btn.disabled=false;await syncNotifButton()}
+  });
   function goPage(page){document.querySelectorAll(".page").forEach(p=>p.classList.toggle("active",p.id===page+"-page"));document.querySelectorAll(".nav-item").forEach(b=>b.classList.toggle("active",b.dataset.page===page));const labels={dashboard:["YOUR SPACE","Overview"],hangouts:["MAKE PLANS","Hangouts"],calendar:["THE SCHEDULE","Calendar"],members:["THE LINEUP","The members"]};$("page-eyebrow").textContent=labels[page][0];$("page-title").textContent=labels[page][1];if(page==="calendar")renderCalendar()}
   document.querySelectorAll(".nav-item").forEach(b=>b.addEventListener("click",()=>goPage(b.dataset.page)));
   document.querySelectorAll("[data-page-link]").forEach(b=>b.addEventListener("click",()=>goPage(b.dataset.pageLink)));

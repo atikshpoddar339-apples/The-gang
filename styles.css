@@ -7,3 +7,10 @@
 .detail-rsvp{padding:12px 8px;border:1px solid #35415a;background:#202a3c;color:#dbe4f8;border-radius:10px;font-weight:700}
 .detail-rsvp:hover,.detail-rsvp.active{border-color:#8ca5ff;background:#2b3a5c;color:#fff}
 @media(max-width:390px){.detail-rsvp-actions{gap:6px}.detail-rsvp{padding:11px 5px;font-size:12px}}
+
+/* Refined native date/time controls for the dark hangout form */
+.modal-card input[type="date"],.modal-card input[type="time"]{color-scheme:dark;min-height:46px;padding:12px 14px;background:linear-gradient(145deg,#151d2c,#101722);border:1px solid #35415a;border-radius:12px;color:#edf2ff;accent-color:#8fa8ff;letter-spacing:.3px;transition:border-color .18s,box-shadow .18s,background .18s}
+.modal-card input[type="date"]:focus,.modal-card input[type="time"]:focus{border-color:#8fa8ff;box-shadow:0 0 0 3px #8fa8ff22;background:#151e30;outline:none}
+.modal-card input[type="time"]::-webkit-calendar-picker-indicator,.modal-card input[type="date"]::-webkit-calendar-picker-indicator{filter:invert(.82) sepia(.16) saturate(1.2) hue-rotate(190deg);opacity:.9;cursor:pointer}
+.modal-card input[type="time"]::-webkit-datetime-edit-hour-field,.modal-card input[type="time"]::-webkit-datetime-edit-minute-field{padding:3px 4px;border-radius:5px}
+.modal-card input[type="time"]::-webkit-datetime-edit-hour-field:focus,.modal-card input[type="time"]::-webkit-datetime-edit-minute-field:focus{background:#344568;color:white}

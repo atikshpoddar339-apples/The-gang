@@ -67,21 +67,26 @@
       .subscribe();
     if(presenceChannel)db.removeChannel(presenceChannel);
     onlineMembers=new Set();
-    // Each browser tab gets its own presence key. The member ID lives in the payload,
-    // so multiple devices/tabs for one person don't overwrite one another.
-    const presenceKey=currentUser.id+":"+crypto.randomUUID();
-    presenceChannel=db.channel("boys-gang-presence",{config:{presence:{key:presenceKey}}})
+    // Use the member ID as the presence key so the same account is represented
+    // consistently across tabs and devices. Supabase keeps multiple metas per key.
+    const memberId=currentUser.id;
+    const channel=db.channel("boys-gang-presence",{config:{presence:{key:memberId}}});
+    presenceChannel=channel
       .on("presence",{event:"sync"},syncPresence)
       .on("presence",{event:"join"},syncPresence)
       .on("presence",{event:"leave"},syncPresence)
-      .subscribe(async status=>{
+      .subscribe(async (status,error)=>{
         if(status==="SUBSCRIBED"){
-          const result=await presenceChannel.track({member_id:currentUser.id,online_at:new Date().toISOString()});
-          if(result!=="ok")console.warn("Presence tracking response:",result);
-          syncPresence();
+          try{
+            const result=await channel.track({member_id:memberId,online_at:new Date().toISOString()});
+            if(result!=="ok")console.warn("Hangout HQ presence track failed:",result);
+            syncPresence();
+          }catch(trackError){
+            console.error("Hangout HQ presence track error:",trackError);
+          }
         }else if(status==="CHANNEL_ERROR"||status==="TIMED_OUT"||status==="CLOSED"){
-          console.warn("Hangout HQ presence channel:",status);
-          onlineMembers.delete(currentUser.id);
+          console.error("Hangout HQ presence channel:",status,error||"No additional error details");
+          onlineMembers.delete(memberId);
           if($("app")&&!$("app").classList.contains("hidden")){renderDashboard();renderMembers()}
         }
       });
@@ -90,8 +95,14 @@
   function presenceHTML(id){const online=onlineMembers.has(id);return '<span class="presence-label '+(online?'is-online':'')+'"><i></i>'+(online?'Online':'Offline')+'</span>'}
   function syncPresence(){
     if(!presenceChannel)return;
-    const state=presenceChannel.presenceState();
-    const activeIds=Object.values(state).flat().map(p=>p?.member_id).filter(id=>MEMBERS.some(m=>m.id===id));
+    const state=presenceChannel.presenceState()||{};
+    const activeIds=[];
+    for(const metas of Object.values(state)){
+      for(const meta of (Array.isArray(metas)?metas:[metas])){
+        const id=meta?.member_id;
+        if(id&&MEMBERS.some(m=>m.id===id))activeIds.push(id);
+      }
+    }
     onlineMembers=new Set(activeIds);
     if($("app")&&!$("app").classList.contains("hidden")){renderDashboard();renderMembers()}
   }

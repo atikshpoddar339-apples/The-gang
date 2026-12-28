@@ -10,6 +10,7 @@
   const configured = cfg.supabaseUrl && cfg.supabaseAnonKey && !cfg.supabaseUrl.startsWith("YOUR_") && !cfg.supabaseAnonKey.startsWith("YOUR_");
   const db = configured && window.supabase ? window.supabase.createClient(cfg.supabaseUrl,cfg.supabaseAnonKey) : null;
   let currentUser = null, events = [], currentMonth = new Date(), selectedDate = dateKey(new Date());
+  let presenceChannel=null, onlineMembers=new Set();
   let profileCache = {}, storyCache = [], activeStoryPhotos = [], activeStoryIndex = 0;
   const $ = id => document.getElementById(id);
   const member = id => MEMBERS.find(m=>m.id===id) || MEMBERS[0];
@@ -62,8 +63,17 @@
       .on("postgres_changes",{event:"*",schema:"public",table:"hangouts"},()=>loadData().catch(e=>toast(e.message)))
       .on("postgres_changes",{event:"*",schema:"public",table:"rsvps"},()=>loadData().catch(e=>toast(e.message)))
       .subscribe();
+    if(presenceChannel)db.removeChannel(presenceChannel);
+    onlineMembers=new Set();
+    presenceChannel=db.channel("boys-gang-presence",{config:{presence:{key:currentUser.id}}})
+      .on("presence",{event:"sync"},syncPresence)
+      .on("presence",{event:"join"},syncPresence)
+      .on("presence",{event:"leave"},syncPresence)
+      .subscribe(async status=>{if(status==="SUBSCRIBED"){await presenceChannel.track({member_id:currentUser.id,online_at:new Date().toISOString()});syncPresence()}});
   }
   function profileFor(id){return profileCache[id]||{id,name:member(id).name,nickname:member(id).nick,display_name:member(id).name,avatar_path:null}}
+  function presenceHTML(id){const online=onlineMembers.has(id);return '<span class="presence-label '+(online?'is-online':'')+'"><i></i>'+(online?'Online':'Offline')+'</span>'}
+  function syncPresence(){if(!presenceChannel)return;const state=presenceChannel.presenceState();onlineMembers=new Set(Object.values(state).flat().map(p=>p.member_id).filter(Boolean));if($('app')&&!$('app').classList.contains('hidden')){renderDashboard();renderMembers()}}
   function avatarHTML(id){const m=member(id),p=profileFor(id);return '<span class="avatar" style="background:'+m.color+';color:#111">'+(p.avatar_url?'<img class="member-avatar-img" src="'+esc(p.avatar_url)+'" alt="">':esc((p.display_name||m.name).slice(0,1).toUpperCase()))+'</span>'}
   async function loadSocialData(){
     const [mr,sr]=await Promise.all([db.from("members").select("id,name,nickname,display_name,avatar_path"),db.from("member_stories").select("id,member_id,caption,created_at").gte("created_at",new Date(Date.now()-86400000).toISOString()).order("created_at",{ascending:true})]);
@@ -75,7 +85,7 @@
     storyCache=storyCache.filter(s=>s.photos.some(p=>p.url));
   }
   function showApp(){ $("auth-screen").classList.add("hidden");$("app").classList.remove("hidden");const p=profileFor(currentUser.id);$("user-name").textContent=p.display_name;$("user-nickname").textContent="@"+currentUser.nick;$("user-avatar").outerHTML=avatarHTML(currentUser.id).replace('class="avatar"','class="avatar" id="user-avatar"');$("today-label").textContent=new Date().toLocaleDateString(undefined,{weekday:"short",month:"short",day:"numeric"});startLiveUpdates(); }
-  $("logout-btn").addEventListener("click",async()=>{if(db){if(liveChannel)await db.removeChannel(liveChannel);await db.auth.signOut()}currentUser=null;$("app").classList.add("hidden");$("auth-screen").classList.remove("hidden");$("login-password").value=""});
+  $("logout-btn").addEventListener("click",async()=>{if(db){if(liveChannel)await db.removeChannel(liveChannel);if(presenceChannel)await db.removeChannel(presenceChannel);onlineMembers.clear();await db.auth.signOut()}currentUser=null;$("app").classList.add("hidden");$("auth-screen").classList.remove("hidden");$("login-password").value=""});
   function goPage(page){document.querySelectorAll(".page").forEach(p=>p.classList.toggle("active",p.id===page+"-page"));document.querySelectorAll(".nav-item").forEach(b=>b.classList.toggle("active",b.dataset.page===page));const labels={dashboard:["YOUR SPACE","Overview"],hangouts:["MAKE PLANS","Hangouts"],calendar:["THE SCHEDULE","Calendar"],members:["THE LINEUP","The members"]};$("page-eyebrow").textContent=labels[page][0];$("page-title").textContent=labels[page][1];if(page==="calendar")renderCalendar()}
   document.querySelectorAll(".nav-item").forEach(b=>b.addEventListener("click",()=>goPage(b.dataset.page)));
   document.querySelectorAll("[data-page-link]").forEach(b=>b.addEventListener("click",()=>goPage(b.dataset.pageLink)));
@@ -87,7 +97,7 @@
     const upcoming=sortedEvents().filter(e=>e.event_date>=dateKey(new Date()));
     $("stat-upcoming").textContent=upcoming.length;$("stat-going").textContent=upcoming.reduce((n,e)=>n+goingCount(e),0);
     $("dashboard-events").innerHTML=upcoming.length?upcoming.slice(0,4).map(eventRow).join(""):'<div class="empty-state">No plans yet. Be the first to make one.</div>';
-    $("dashboard-members").innerHTML=MEMBERS.map(m=>{const p=profileFor(m.id),hasStory=storyCache.some(s=>s.member_id===m.id);return '<button type="button" class="mini-member mini-member-button" data-view-story="'+m.id+'" aria-label="View '+esc(p.display_name)+' story"><span class="'+(hasStory?'story-ring mini-story-ring':'')+'">'+avatarHTML(m.id)+'</span><span class="mini-member-copy"><b>'+esc(p.display_name)+'</b><small>@'+esc(m.nick)+(hasStory?' · Story':'')+'</small></span><span class="mini-story-arrow">'+(hasStory?'View story':'')+'</span></button>'}).join("");
+    $("dashboard-members").innerHTML=MEMBERS.map(m=>{const p=profileFor(m.id),hasStory=storyCache.some(s=>s.member_id===m.id);return '<button type="button" class="mini-member mini-member-button" data-view-story="'+m.id+'" aria-label="View '+esc(p.display_name)+' story"><span class="'+(hasStory?'story-ring mini-story-ring':'')+'">'+avatarHTML(m.id)+'</span><span class="mini-member-copy"><b>'+esc(p.display_name)+'</b><small>@'+esc(m.nick)+' · '+(onlineMembers.has(m.id)?'Online':'Offline')+(hasStory?' · Story':'')+'</small></span><span class="mini-story-arrow">'+(hasStory?'View story':'')+'</span></button>'}).join("");
     $("activity-list").innerHTML=events.length?sortedEvents().slice(-5).reverse().map(e=>'<div class="activity-item"><b>'+esc(e.title)+'</b> · '+prettyDate(e.event_date)+' · planned by '+esc(member(e.created_by).name)+'</div>').join(""):'Activity will show up here as plans are created.';
   }
   function renderHangouts(){
@@ -108,7 +118,7 @@
     const self=profileFor(currentUser.id);$("user-name").textContent=self.display_name;$("user-avatar").outerHTML=avatarHTML(currentUser.id).replace('class="avatar"','class="avatar" id="user-avatar"');
     $("members-grid").innerHTML=MEMBERS.map(m=>{
       const p=profileFor(m.id),hasStory=storyCache.some(s=>s.member_id===m.id),own=m.id===currentUser.id;
-      return '<article class="member-card" style="--member-color:'+m.color+'"><button class="member-avatar-button '+(hasStory?'story-ring':'')+'" data-view-story="'+m.id+'">'+avatarHTML(m.id)+'</button><h3>'+esc(p.display_name)+'</h3><p>@'+esc(m.nick)+'</p><div class="member-actions">'+(own?'<button class="small-btn" data-edit-profile>Edit profile</button><button class="story-add-btn" data-add-story>+ Add story</button>':'<button class="small-btn" data-view-story="'+m.id+'">'+(hasStory?'View story':'No active story')+'</button>')+'</div></article>';
+      return '<article class="member-card" style="--member-color:'+m.color+'"><button class="member-avatar-button '+(hasStory?'story-ring':'')+'" data-view-story="'+m.id+'">'+avatarHTML(m.id)+'</button><h3>'+esc(p.display_name)+'</h3><p>@'+esc(m.nick)+'</p>'+presenceHTML(m.id)+'<div class="member-actions">'+(own?'<button class="small-btn" data-edit-profile>Edit profile</button><button class="story-add-btn" data-add-story>+ Add story</button>':'<button class="small-btn" data-view-story="'+m.id+'">'+(hasStory?'View story':'No active story')+'</button>')+'</div></article>';
     }).join("");
   }
   function renderAll(){renderDashboard();renderHangouts();renderCalendar();renderMembers();document.querySelectorAll("[data-open-event]").forEach(b=>b.addEventListener("click",e=>{if(e.target.closest("[data-edit-event],[data-delete-event],[data-rsvp]"))return;openDetail(b.dataset.openEvent)}))}

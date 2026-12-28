@@ -65,15 +65,34 @@
       .subscribe();
     if(presenceChannel)db.removeChannel(presenceChannel);
     onlineMembers=new Set();
-    presenceChannel=db.channel("boys-gang-presence",{config:{presence:{key:currentUser.id}}})
+    // Each browser tab gets its own presence key. The member ID lives in the payload,
+    // so multiple devices/tabs for one person don't overwrite one another.
+    const presenceKey=currentUser.id+":"+crypto.randomUUID();
+    presenceChannel=db.channel("boys-gang-presence",{config:{presence:{key:presenceKey}}})
       .on("presence",{event:"sync"},syncPresence)
       .on("presence",{event:"join"},syncPresence)
       .on("presence",{event:"leave"},syncPresence)
-      .subscribe(async status=>{if(status==="SUBSCRIBED"){await presenceChannel.track({member_id:currentUser.id,online_at:new Date().toISOString()});syncPresence()}});
+      .subscribe(async status=>{
+        if(status==="SUBSCRIBED"){
+          const result=await presenceChannel.track({member_id:currentUser.id,online_at:new Date().toISOString()});
+          if(result!=="ok")console.warn("Presence tracking response:",result);
+          syncPresence();
+        }else if(status==="CHANNEL_ERROR"||status==="TIMED_OUT"||status==="CLOSED"){
+          console.warn("Hangout HQ presence channel:",status);
+          onlineMembers.delete(currentUser.id);
+          if($("app")&&!$("app").classList.contains("hidden")){renderDashboard();renderMembers()}
+        }
+      });
   }
   function profileFor(id){return profileCache[id]||{id,name:member(id).name,nickname:member(id).nick,display_name:member(id).name,avatar_path:null}}
   function presenceHTML(id){const online=onlineMembers.has(id);return '<span class="presence-label '+(online?'is-online':'')+'"><i></i>'+(online?'Online':'Offline')+'</span>'}
-  function syncPresence(){if(!presenceChannel)return;const state=presenceChannel.presenceState();onlineMembers=new Set(Object.values(state).flat().map(p=>p.member_id).filter(Boolean));if($('app')&&!$('app').classList.contains('hidden')){renderDashboard();renderMembers()}}
+  function syncPresence(){
+    if(!presenceChannel)return;
+    const state=presenceChannel.presenceState();
+    const activeIds=Object.values(state).flat().map(p=>p?.member_id).filter(id=>MEMBERS.some(m=>m.id===id));
+    onlineMembers=new Set(activeIds);
+    if($("app")&&!$("app").classList.contains("hidden")){renderDashboard();renderMembers()}
+  }
   function avatarHTML(id){const m=member(id),p=profileFor(id);return '<span class="avatar" style="background:'+m.color+';color:#111">'+(p.avatar_url?'<img class="member-avatar-img" src="'+esc(p.avatar_url)+'" alt="">':esc((p.display_name||m.name).slice(0,1).toUpperCase()))+'</span>'}
   async function loadSocialData(){
     const [mr,sr]=await Promise.all([db.from("members").select("id,name,nickname,display_name,avatar_path"),db.from("member_stories").select("id,member_id,caption,created_at").gte("created_at",new Date(Date.now()-86400000).toISOString()).order("created_at",{ascending:true})]);
@@ -85,7 +104,7 @@
     storyCache=storyCache.filter(s=>s.photos.some(p=>p.url));
   }
   function showApp(){ $("auth-screen").classList.add("hidden");$("app").classList.remove("hidden");const p=profileFor(currentUser.id);$("user-name").textContent=p.display_name;$("user-nickname").textContent="@"+currentUser.nick;$("user-avatar").outerHTML=avatarHTML(currentUser.id).replace('class="avatar"','class="avatar" id="user-avatar"');$("today-label").textContent=new Date().toLocaleDateString(undefined,{weekday:"short",month:"short",day:"numeric"});startLiveUpdates(); }
-  $("logout-btn").addEventListener("click",async()=>{if(db){if(liveChannel)await db.removeChannel(liveChannel);if(presenceChannel)await db.removeChannel(presenceChannel);onlineMembers.clear();await db.auth.signOut()}currentUser=null;$("app").classList.add("hidden");$("auth-screen").classList.remove("hidden");$("login-password").value=""});
+  $("logout-btn").addEventListener("click",async()=>{if(db){if(liveChannel)await db.removeChannel(liveChannel);if(presenceChannel){await presenceChannel.untrack();await db.removeChannel(presenceChannel);presenceChannel=null;}onlineMembers.clear();await db.auth.signOut()}currentUser=null;$("app").classList.add("hidden");$("auth-screen").classList.remove("hidden");$("login-password").value=""});
   function goPage(page){document.querySelectorAll(".page").forEach(p=>p.classList.toggle("active",p.id===page+"-page"));document.querySelectorAll(".nav-item").forEach(b=>b.classList.toggle("active",b.dataset.page===page));const labels={dashboard:["YOUR SPACE","Overview"],hangouts:["MAKE PLANS","Hangouts"],calendar:["THE SCHEDULE","Calendar"],members:["THE LINEUP","The members"]};$("page-eyebrow").textContent=labels[page][0];$("page-title").textContent=labels[page][1];if(page==="calendar")renderCalendar()}
   document.querySelectorAll(".nav-item").forEach(b=>b.addEventListener("click",()=>goPage(b.dataset.page)));
   document.querySelectorAll("[data-page-link]").forEach(b=>b.addEventListener("click",()=>goPage(b.dataset.pageLink)));

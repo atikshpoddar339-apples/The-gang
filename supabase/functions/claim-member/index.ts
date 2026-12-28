@@ -31,32 +31,34 @@ Deno.serve(async (req) => {
     const admin = createClient(url, serviceKey, { auth: { autoRefreshToken: false, persistSession: false } });
 
     const { data: row, error: lookupError } = await admin.from("members")
-      .select("id,name,claim_code_hash,claimed_at")
-      .eq("id", member_id).maybeSingle();
+      .select("id,claimed_at").eq("id", member_id).maybeSingle();
     if (lookupError) throw lookupError;
-    if (!row || row.claimed_at || !row.claim_code_hash) {
-      return json({ error: "That member account is already claimed or has not been configured by the admin." }, 409);
-    }
-    const submittedHash = await sha256(setup_code);
-    if (submittedHash !== row.claim_code_hash) return json({ error: "That setup code is not correct." }, 401);
+    if (!row || row.claimed_at) return json({ error: "That member account has already been claimed." }, 409);
 
-    // Create a confirmed, private alias account. The alias is not a real inbox.
+    const { data: claim, error: claimError } = await admin.from("member_claims")
+      .select("claim_code_hash").eq("member_id", member_id).maybeSingle();
+    if (claimError) throw claimError;
+    if (!claim?.claim_code_hash) return json({ error: "This account has not been configured by the site admin yet." }, 409);
+    const submittedHash = await sha256(setup_code);
+    if (submittedHash !== claim.claim_code_hash) return json({ error: "That setup code is not correct." }, 401);
+
     const email = member_id + "@members.theboysgang.invalid";
     const { data: created, error: createError } = await admin.auth.admin.createUser({
       email, password, email_confirm: true, user_metadata: { member_id }
     });
     if (createError) throw createError;
 
-    // Conditional update prevents two people claiming the same reserved account.
+    // Claim the member atomically. Only one concurrent request can update this row.
     const { data: updated, error: updateError } = await admin.from("members")
-      .update({ auth_user_id: created.user.id, claimed_at: new Date().toISOString(), claim_code_hash: null })
-      .eq("id", member_id).is("claimed_at", null).not("claim_code_hash", "is", null)
+      .update({ auth_user_id: created.user.id, claimed_at: new Date().toISOString() })
+      .eq("id", member_id).is("claimed_at", null).is("auth_user_id", null)
       .select("id").maybeSingle();
 
     if (updateError || !updated) {
       await admin.auth.admin.deleteUser(created.user.id);
       return json({ error: "That account was just claimed. Please log in instead." }, 409);
     }
+    await admin.from("member_claims").delete().eq("member_id", member_id);
     return json({ success: true, member_id });
   } catch (error) {
     console.error("claim-member error:", error);

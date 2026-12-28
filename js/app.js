@@ -9,7 +9,7 @@
   const cfg = window.BG_CONFIG || {};
   const configured = cfg.supabaseUrl && cfg.supabaseAnonKey && !cfg.supabaseUrl.startsWith("YOUR_") && !cfg.supabaseAnonKey.startsWith("YOUR_");
   const db = configured && window.supabase ? window.supabase.createClient(cfg.supabaseUrl,cfg.supabaseAnonKey) : null;
-  let currentUser = null, events = [], availability = [], currentMonth = new Date(), selectedDate = dateKey(new Date());
+  let currentUser = null, events = [], currentMonth = new Date(), selectedDate = dateKey(new Date());
   const $ = id => document.getElementById(id);
   const member = id => MEMBERS.find(m=>m.id===id) || MEMBERS[0];
   const esc = value => String(value ?? "").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -22,14 +22,12 @@
   document.querySelectorAll("[data-auth-tab]").forEach(b=>b.addEventListener("click",()=>switchAuth(b.dataset.authTab)));
   function internalEmail(id){return id+"@members.theboysgang.invalid"}
   async function loadData(){
-    const [ev,av,rv]=await Promise.all([
+    const [ev,rv]=await Promise.all([
       db.from("hangouts").select("*").order("event_date",{ascending:true}),
-      db.from("availability").select("*"),
       db.from("rsvps").select("*")
     ]);
-    if(ev.error) throw ev.error;if(av.error) throw av.error;if(rv.error) throw rv.error;
+    if(ev.error) throw ev.error;if(rv.error) throw rv.error;
     events=(ev.data||[]).map(event=>({...event,rsvps:(rv.data||[]).filter(r=>r.hangout_id===event.id)}));
-    availability=av.data||[];
     renderAll();
   }
   async function login(id,password){
@@ -54,12 +52,11 @@
     liveChannel=db.channel("boys-gang-live")
       .on("postgres_changes",{event:"*",schema:"public",table:"hangouts"},()=>loadData().catch(e=>toast(e.message)))
       .on("postgres_changes",{event:"*",schema:"public",table:"rsvps"},()=>loadData().catch(e=>toast(e.message)))
-      .on("postgres_changes",{event:"*",schema:"public",table:"availability"},()=>loadData().catch(e=>toast(e.message)))
       .subscribe();
   }
   function showApp(){ $("auth-screen").classList.add("hidden");$("app").classList.remove("hidden");$("user-name").textContent=currentUser.name;$("user-nickname").textContent="@"+currentUser.nick;$("user-avatar").textContent=currentUser.name[0];$("user-avatar").style.background=currentUser.color;$("today-label").textContent=new Date().toLocaleDateString(undefined,{weekday:"short",month:"short",day:"numeric"});startLiveUpdates(); }
   $("logout-btn").addEventListener("click",async()=>{if(db){if(liveChannel)await db.removeChannel(liveChannel);await db.auth.signOut()}currentUser=null;$("app").classList.add("hidden");$("auth-screen").classList.remove("hidden");$("login-password").value=""});
-  function goPage(page){document.querySelectorAll(".page").forEach(p=>p.classList.toggle("active",p.id===page+"-page"));document.querySelectorAll(".nav-item").forEach(b=>b.classList.toggle("active",b.dataset.page===page));const labels={dashboard:["YOUR SPACE","Overview"],hangouts:["MAKE PLANS","Hangouts"],calendar:["THE SCHEDULE","Calendar"],availability:["SQUAD CHECK-IN","Availability"],members:["THE LINEUP","The members"]};$("page-eyebrow").textContent=labels[page][0];$("page-title").textContent=labels[page][1];if(page==="calendar")renderCalendar()}
+  function goPage(page){document.querySelectorAll(".page").forEach(p=>p.classList.toggle("active",p.id===page+"-page"));document.querySelectorAll(".nav-item").forEach(b=>b.classList.toggle("active",b.dataset.page===page));const labels={dashboard:["YOUR SPACE","Overview"],hangouts:["MAKE PLANS","Hangouts"],calendar:["THE SCHEDULE","Calendar"],members:["THE LINEUP","The members"]};$("page-eyebrow").textContent=labels[page][0];$("page-title").textContent=labels[page][1];if(page==="calendar")renderCalendar()}
   document.querySelectorAll(".nav-item").forEach(b=>b.addEventListener("click",()=>goPage(b.dataset.page)));
   document.querySelectorAll("[data-page-link]").forEach(b=>b.addEventListener("click",()=>goPage(b.dataset.pageLink)));
   function sortedEvents(){return [...events].sort((a,b)=>(a.event_date||"").localeCompare(b.event_date||""))}
@@ -87,14 +84,8 @@
   }
   function renderSelectedDay(){const dayEvents=events.filter(e=>e.event_date===selectedDate);$("calendar-selected").innerHTML='<p class="eyebrow">'+prettyDate(selectedDate,{weekday:"long",month:"long",day:"numeric",year:"numeric"})+'</p><h3>'+ (dayEvents.length?dayEvents.length+' plan'+(dayEvents.length===1?"":"s"):"Nothing planned yet")+'</h3>'+(dayEvents.length?'<div class="event-list">'+dayEvents.map(eventRow).join("")+'</div>':'<p class="muted">No hangouts on this day. Maybe make one?</p>')}
   $("prev-month").addEventListener("click",()=>{currentMonth.setMonth(currentMonth.getMonth()-1);renderCalendar()});$("next-month").addEventListener("click",()=>{currentMonth.setMonth(currentMonth.getMonth()+1);renderCalendar()});
-  function renderAvailability(){
-    $("availability-board").innerHTML=MEMBERS.map(m=>{const row=availability.find(a=>a.member_id===m.id);const status=row?.status||"unknown";return '<div class="availability-person"><span class="avatar" style="background:'+m.color+';color:#111">'+m.name[0]+'</span><b>'+esc(m.name)+'</b><small>@'+esc(m.nick)+'</small><span class="availability-badge '+(status==="unknown"?"":"status-"+status)+'">'+status[0].toUpperCase()+status.slice(1)+'</span></div>'}).join("");
-    const mine=availability.find(a=>a.member_id===currentUser.id)?.status||"unknown";document.querySelectorAll(".status-choice").forEach(b=>b.classList.toggle("active",b.dataset.status===mine));
-  }
-  document.querySelectorAll("[data-status]").forEach(b=>b.addEventListener("click",async()=>{try{const {error}=await db.from("availability").upsert({member_id:currentUser.id,status:b.dataset.status,updated_at:new Date().toISOString()},{onConflict:"member_id"});if(error)throw error;const row=availability.find(a=>a.member_id===currentUser.id);if(row)row.status=b.dataset.status;else availability.push({member_id:currentUser.id,status:b.dataset.status});renderAvailability();toast("Availability updated.")}catch(e){toast(e.message||"Couldn't update status.")}}));
-  $("availability-refresh").addEventListener("click",async()=>{try{await loadData();toast("Board refreshed.")}catch(e){toast(e.message)}});
-  function renderMembers(){$("members-grid").innerHTML=MEMBERS.map(m=>{const status=availability.find(a=>a.member_id===m.id)?.status||"unknown";return '<article class="member-card" style="--member-color:'+m.color+'"><span class="avatar">'+m.name[0]+'</span><h3>'+esc(m.name)+'</h3><p>@'+esc(m.nick)+'</p><div class="member-status"><span class="availability-badge '+(status==="unknown"?"":"status-"+status)+'">'+status+'</span></div></article>'}).join("")}
-  function renderAll(){renderDashboard();renderHangouts();renderCalendar();renderAvailability();renderMembers();document.querySelectorAll("[data-open-event]").forEach(b=>b.addEventListener("click",e=>{if(e.target.closest("[data-edit-event],[data-delete-event],[data-rsvp]"))return;openDetail(b.dataset.openEvent)}))}
+  function renderMembers(){$("members-grid").innerHTML=MEMBERS.map(m=>'<article class="member-card" style="--member-color:'+m.color+'"><span class="avatar">'+m.name[0]+'</span><h3>'+esc(m.name)+'</h3><p>@'+esc(m.nick)+'</p></article>').join("")}
+  function renderAll(){renderDashboard();renderHangouts();renderCalendar();renderMembers();document.querySelectorAll("[data-open-event]").forEach(b=>b.addEventListener("click",e=>{if(e.target.closest("[data-edit-event],[data-delete-event],[data-rsvp]"))return;openDetail(b.dataset.openEvent)}))}
   function openEventDialog(ev=null){$("event-form").reset();$("event-id").value=ev?.id||"";$("event-dialog-title").textContent=ev?"Edit hangout":"Plan a hangout";$("event-title").value=ev?.title||"";$("event-date").value=ev?.event_date||selectedDate;$("event-time").value=ev?.event_time||"";$("event-location").value=ev?.location||"";$("event-description").value=ev?.description||"";$("event-dialog").showModal()}
   document.querySelectorAll("[data-create-event]").forEach(b=>b.addEventListener("click",()=>openEventDialog()));
   document.querySelectorAll("[data-close-dialog]").forEach(b=>b.addEventListener("click",()=>b.closest("dialog").close()));

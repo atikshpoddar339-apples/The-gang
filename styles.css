@@ -36,3 +36,22 @@
 
 /* Live online presence */
 .presence-label{display:inline-flex;align-items:center;gap:7px;margin-top:12px;color:var(--muted);font-size:10px;font-weight:600}.presence-label i{width:7px;height:7px;border-radius:50%;background:#667085;display:inline-block;box-shadow:0 0 0 3px rgba(102,112,133,.12)}.presence-label.is-online{color:#80dfb4}.presence-label.is-online i{background:#39d98a;box-shadow:0 0 0 3px rgba(57,217,138,.14),0 0 10px rgba(57,217,138,.35)}
+
+/* Compact, properly padded empty state for the hangouts page */
+.hangouts-grid>.panel.empty-state{
+  min-height:150px;
+  padding:34px 28px;
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  text-align:center;
+  color:#a1abc0;
+  background:linear-gradient(135deg,#151b29 0%,#111622 100%);
+  border:1px dashed #35415a;
+  border-radius:18px;
+  line-height:1.6;
+  font-size:14px;
+}
+@media(max-width:700px){
+  .hangouts-grid>.panel.empty-state{min-height:130px;padding:26px 20px}
+}

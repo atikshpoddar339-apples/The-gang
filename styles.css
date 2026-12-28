@@ -76,3 +76,4 @@
     padding:26px 20px;
   }
 }
+.notif-toggle{background:#1b2231;color:#dbe2f2;border:1px solid var(--line);padding:9px 13px;border-radius:9px;font-size:11px;font-weight:700}.notif-toggle.active{background:#1c3d37;color:#70e1b5;border-color:#2a5a4c}

@@ -259,7 +259,40 @@
     const edit=e.target.closest("[data-edit-event]");if(edit){const ev=events.find(x=>x.id===edit.dataset.editEvent);if(ev)openEventDialog(ev)}
     const del=e.target.closest("[data-delete-event]");if(del){if(!confirm("Delete this hangout? This also removes its RSVPs."))return;try{const cancelledEvent=events.find(x=>x.id===del.dataset.deleteEvent);const {error}=await db.from("hangouts").delete().eq("id",del.dataset.deleteEvent);if(error)throw error;if(cancelledEvent){await sendEmailNotification({kind:"cancelled",hangout:cancelledEvent});await sendPushNotification({kind:"cancelled",hangout:cancelledEvent})}await loadData();toast("Hangout deleted.")}catch(err){toast(err.message)}}
     const day=e.target.closest("[data-day]");if(day){selectedDate=day.dataset.day;renderCalendar()}
-    const detailRsvp=e.target.closest("[data-detail-rsvp]");if(detailRsvp){try{const {error}=await db.from("rsvps").upsert({hangout_id:detailRsvp.dataset.eventId,member_id:currentUser.id,status:detailRsvp.dataset.detailRsvp,updated_at:new Date().toISOString()},{onConflict:"hangout_id,member_id"});if(error)throw error;const targetEvent=events.find(x=>x.id===detailRsvp.dataset.eventId);if(targetEvent){await sendEmailNotification({kind:"rsvp",hangout:targetEvent,status:detailRsvp.dataset.detailRsvp});await sendPushNotification({kind:"rsvp",hangout:targetEvent,status:detailRsvp.dataset.detailRsvp})}await loadData();await openDetail(detailRsvp.dataset.eventId);toast("Your response was saved.")}catch(err){toast(err.message||"Couldn't save your response.")}}
+    const detailRsvp=e.target.closest("button[data-detail-rsvp]");
+    if(detailRsvp){
+      e.preventDefault();
+      const eventId=detailRsvp.dataset.eventId;
+      const status=detailRsvp.dataset.detailRsvp;
+      const buttons=Array.from(document.querySelectorAll("#event-detail-content [data-detail-rsvp]"));
+      buttons.forEach(button=>button.disabled=true);
+      try{
+        const {error}=await db.from("rsvps").upsert({
+          hangout_id:eventId,
+          member_id:currentUser.id,
+          status,
+          updated_at:new Date().toISOString()
+        },{onConflict:"hangout_id,member_id"});
+        if(error)throw error;
+        const targetEvent=events.find(item=>item.id===eventId);
+        if(targetEvent){
+          targetEvent.rsvps=(targetEvent.rsvps||[]).filter(row=>row.member_id!==currentUser.id);
+          targetEvent.rsvps.push({hangout_id:eventId,member_id:currentUser.id,status,updated_at:new Date().toISOString()});
+        }
+        await openDetail(eventId);
+        renderDashboard();
+        renderHangouts();
+        toast("Your response was saved.");
+        if(targetEvent){
+          void sendEmailNotification({kind:"rsvp",hangout:targetEvent,status});
+          void sendPushNotification({kind:"rsvp",hangout:targetEvent,status});
+        }
+      }catch(err){
+        console.error("Detail RSVP save failed:",err);
+        toast(err.message||"Couldn't save your response.");
+        buttons.forEach(button=>button.disabled=false);
+      }
+    }
   });
   document.addEventListener("change",async e=>{
     const rsvp=e.target.closest("select[data-rsvp]");if(!rsvp)return;
@@ -273,7 +306,7 @@
     const {data:rsvps,error}=await db.from("rsvps").select("*").eq("hangout_id",id);
     if(error){toast(error.message);return}
     const rows=rsvps||[],mine=rows.find(r=>r.member_id===currentUser.id)?.status||"pending";
-    $("event-detail-content").innerHTML='<div class="modal-heading"><div><p class="eyebrow">HANGOUT DETAILS</p><h2>'+esc(ev.title)+'</h2></div><button class="close-btn" data-close-dialog>×</button></div><p class="muted">'+esc(ev.description||"No extra details.")+'</p><div class="event-meta"><span>▦ '+prettyDate(ev.event_date,{month:"long",day:"numeric",year:"numeric"})+'</span><span>◷ '+esc(ev.event_time||"Time TBD")+'</span><span>⌖ '+esc(ev.location||"Location TBD")+'</span></div><h3>Are you coming?</h3><p class="muted">Choose your response for this plan.</p><div class="detail-rsvp-actions"><button class="detail-rsvp '+(mine==="going"?"active":"")+'" data-detail-rsvp="going" data-event-id="'+ev.id+'">Going</button><button class="detail-rsvp '+(mine==="maybe"?"active":"")+'" data-detail-rsvp="maybe" data-event-id="'+ev.id+'">Maybe</button><button class="detail-rsvp '+(mine==="no"?"active":"")+'" data-detail-rsvp="no" data-event-id="'+ev.id+'">Busy</button></div><h3>Squad RSVPs</h3>'+MEMBERS.map(m=>{const s=rows.find(r=>r.member_id===m.id)?.status||"pending";const label=s==="no"?"Busy":s[0].toUpperCase()+s.slice(1);return '<div class="mini-member" style="margin:10px 0"><span class="avatar" style="background:'+m.color+';color:#111">'+m.name[0]+'</span><span><b>'+esc(m.name)+'</b><small>'+label+'</small></span></div>'}).join("")+'<div class="modal-actions"><button class="secondary-btn" data-close-dialog>Close</button></div>';
+    $("event-detail-content").innerHTML='<div class="modal-heading"><div><p class="eyebrow">HANGOUT DETAILS</p><h2>'+esc(ev.title)+'</h2></div><button class="close-btn" data-close-dialog>×</button></div><p class="muted">'+esc(ev.description||"No extra details.")+'</p><div class="event-meta"><span>▦ '+prettyDate(ev.event_date,{month:"long",day:"numeric",year:"numeric"})+'</span><span>◷ '+esc(ev.event_time||"Time TBD")+'</span><span>⌖ '+esc(ev.location||"Location TBD")+'</span></div><h3>Are you coming?</h3><p class="muted">Choose your response for this plan.</p><div class="detail-rsvp-actions"><button type="button" class="detail-rsvp '+(mine==="going"?"active":"")+'" data-detail-rsvp="going" data-event-id="'+ev.id+'">Going</button><button type="button" class="detail-rsvp '+(mine==="maybe"?"active":"")+'" data-detail-rsvp="maybe" data-event-id="'+ev.id+'">Maybe</button><button type="button" class="detail-rsvp '+(mine==="no"?"active":"")+'" data-detail-rsvp="no" data-event-id="'+ev.id+'">Busy</button></div><h3>Squad RSVPs</h3>'+MEMBERS.map(m=>{const s=rows.find(r=>r.member_id===m.id)?.status||"pending";const label=s==="no"?"Busy":s[0].toUpperCase()+s.slice(1);return '<div class="mini-member" style="margin:10px 0"><span class="avatar" style="background:'+m.color+';color:#111">'+m.name[0]+'</span><span><b>'+esc(m.name)+'</b><small>'+label+'</small></span></div>'}).join("")+'<div class="modal-actions"><button class="secondary-btn" data-close-dialog>Close</button></div>';
     $("event-detail-dialog").showModal();
   }
   function imageOK(f){return f&&/^image\/(jpeg|png|webp|gif)$/.test(f.type)&&f.size<=5242880}

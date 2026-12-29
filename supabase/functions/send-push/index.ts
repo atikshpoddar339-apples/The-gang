@@ -48,6 +48,11 @@ Deno.serve(async (req) => {
     let recipientIds: string[] = [];
     let title = "";
     let message = "";
+    if (kind === "test") {
+      recipientIds = [actor.id];
+      title = "Hangout HQ test";
+      message = "Push notifications are working on this device.";
+    }
     if (kind === "story") {
       const { data: rows, error } = await admin.from("members").select("id");
       if (error) throw error;

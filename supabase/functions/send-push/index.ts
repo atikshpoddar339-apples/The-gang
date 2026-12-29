@@ -41,7 +41,7 @@ Deno.serve(async (req) => {
     const body = await req.json();
     const kind = body?.kind;
     const event = body?.hangout;
-    if (!["created", "updated", "cancelled", "rsvp", "story"].includes(kind)) {
+    if (!["created", "updated", "cancelled", "rsvp", "story", "test"].includes(kind)) {
       return json({ error: "Invalid notification details." }, 400);
     }
 
@@ -52,8 +52,7 @@ Deno.serve(async (req) => {
       recipientIds = [actor.id];
       title = "Hangout HQ test";
       message = "Push notifications are working on this device.";
-    }
-    if (kind === "story") {
+    } else if (kind === "story") {
       const { data: rows, error } = await admin.from("members").select("id");
       if (error) throw error;
       recipientIds = (rows || []).map((r: { id: string }) => r.id).filter((id: string) => id !== actor.id);

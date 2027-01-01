@@ -97,3 +97,5 @@
 .settings-notification-row small{font-size:10px;margin-top:5px;line-height:1.5}
 .settings-account-panel{display:flex;align-items:center;justify-content:space-between;gap:16px}
 @media(max-width:700px){.settings-notification-row,.settings-account-panel{align-items:stretch;flex-direction:column}.settings-notification-row button,.settings-account-panel button{width:100%}}
+
+.activity-item{display:flex;align-items:flex-start;gap:11px;padding:11px 0}.activity-item>span:last-child{display:block;flex:1}.activity-item small{display:block;color:var(--muted);font-size:10px;margin-top:3px}.activity-dot,.activity-live-label i{display:inline-block;flex:0 0 auto;width:8px;height:8px;border-radius:50%;background:var(--green);box-shadow:0 0 10px #55d6a366;margin-top:5px}.activity-live-label{display:flex;align-items:center;gap:7px;color:var(--green);font-size:9px;font-weight:700;letter-spacing:1px}.activity-live-label i{margin:0;width:6px;height:6px}

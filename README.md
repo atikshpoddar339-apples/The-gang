@@ -82,3 +82,6 @@ Until the two secrets and recipient addresses are configured, Hangout HQ still s
 python3 -m http.server 8000
 ```
 Visit http://localhost:8000 after configuring Supabase.
+
+## Site activity log
+The dashboard records a visit whenever Hangout HQ loads. Visitors who are not signed in appear as **Guest visitor**; members with an active session appear by display name. Successful sign-ins and sign-outs are recorded separately. The log is shared with signed-in members and updates live. It stores only the event type, member ID when authenticated, and timestamp — no IP address or device fingerprint.

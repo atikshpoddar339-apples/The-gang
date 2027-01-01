@@ -360,10 +360,55 @@
   function renderStoryViewer(){const p=activeStoryPhotos[activeStoryIndex],profile=profileFor(p.member_id),when=new Date(p.created_at).toLocaleTimeString([],{hour:"numeric",minute:"2-digit"});$("story-view-content").innerHTML='<div class="story-progress"><span style="width:'+((activeStoryIndex+1)/activeStoryPhotos.length*100)+'%"></span></div><div class="story-view-head"><div class="story-view-person">'+avatarHTML(p.member_id)+'<span><b>'+esc(profile.display_name)+'</b><small class="muted"> · '+esc(when)+'</small></span></div><button class="close-btn" data-close-dialog>×</button></div><img class="story-view-photo" src="'+esc(p.url)+'" alt="Story photo"><p class="story-view-caption">'+esc(p.caption||"")+'</p><div class="story-view-controls"><button class="secondary-btn" data-story-prev '+(activeStoryIndex===0?'disabled':'')+'>Previous</button><button class="primary-btn" data-story-next '+(activeStoryIndex===activeStoryPhotos.length-1?'disabled':'')+'>Next</button></div>'}
   document.addEventListener("click",e=>{if(e.target.closest("[data-story-prev]")&&activeStoryIndex>0){activeStoryIndex--;renderStoryViewer()}if(e.target.closest("[data-story-next]")&&activeStoryIndex<activeStoryPhotos.length-1){activeStoryIndex++;renderStoryViewer()}});
 
-  let chatMessages=[];
-  async function loadChatMessages(){if(!db||!currentUser)return;const {data,error}=await db.from("group_messages").select("id,member_id,message,created_at").order("created_at",{ascending:true}).limit(200);if(error)throw error;chatMessages=data||[];renderChatMessages()}
-  function renderChatMessages(){const box=$("chat-messages");if(!box)return;if(!chatMessages.length){box.innerHTML='<div class="empty-state">No messages yet. Start the conversation.</div>';return}box.innerHTML=chatMessages.map(item=>{const p=profileFor(item.member_id),own=item.member_id===currentUser?.id;const stamp=new Date(item.created_at).toLocaleString("en-US",{timeZone:"America/Los_Angeles",month:"short",day:"numeric",hour:"numeric",minute:"2-digit",timeZoneName:"short"});return '<article class="chat-message '+(own?'own-message':'')+'">'+avatarHTML(item.member_id)+'<div class="chat-bubble-wrap"><div class="chat-message-meta"><b>'+esc(p.display_name||member(item.member_id).name)+'</b><time>'+esc(stamp)+'</time></div><div class="chat-bubble">'+esc(item.message).replace(/\n/g,"<br>")+'</div></div></article>'}).join("");box.scrollTop=box.scrollHeight}
-  $("chat-form").addEventListener("submit",async e=>{e.preventDefault();if(!currentUser||!db)return;const input=$("chat-input"),button=e.submitter,message=input.value.trim();if(!message)return;button.disabled=true;$("chat-status").textContent="Sending…";const {error}=await db.from("group_messages").insert({member_id:currentUser.id,message});if(error){$("chat-status").textContent="Message not sent: "+error.message;button.disabled=false;return}input.value="";$("chat-status").textContent="Message sent.";button.disabled=false;await loadChatMessages().catch(err=>$("chat-status").textContent=err.message)});
+  let chatMessages=[],chatSendInProgress=false;
+  async function loadChatMessages(){
+    if(!db||!currentUser)return;
+    const {data,error}=await db.from("group_messages")
+      .select("id,member_id,message,created_at")
+      .order("created_at",{ascending:false})
+      .limit(200);
+    if(error)throw error;
+    // Fetch newest first so the 200-message window stays current, then render chronologically.
+    chatMessages=(data||[]).reverse();
+    renderChatMessages();
+    $("chat-status").textContent="Saved to the squad chat · updates live";
+  }
+  function renderChatMessages(){
+    const box=$("chat-messages");if(!box)return;
+    if(!chatMessages.length){box.innerHTML='<div class="empty-state">No messages yet. Start the conversation.</div>';return}
+    box.innerHTML=chatMessages.map(item=>{
+      const p=profileFor(item.member_id),own=item.member_id===currentUser?.id;
+      const stamp=new Date(item.created_at).toLocaleString("en-US",{timeZone:"America/Los_Angeles",month:"short",day:"numeric",hour:"numeric",minute:"2-digit",timeZoneName:"short"});
+      return '<article class="chat-message '+(own?'own-message':'')+'">'+avatarHTML(item.member_id)+'<div class="chat-bubble-wrap"><div class="chat-message-meta"><b>'+esc(p.display_name||member(item.member_id).name)+'</b><time>'+esc(stamp)+'</time></div><div class="chat-bubble">'+esc(item.message).replace(/\n/g,"<br>")+'</div></div></article>';
+    }).join("");
+    box.scrollTop=box.scrollHeight;
+  }
+  $("chat-form").addEventListener("submit",async e=>{
+    e.preventDefault();
+    if(!currentUser||!db||chatSendInProgress)return;
+    const input=$("chat-input"),button=e.submitter||$("chat-form").querySelector('button[type="submit"]');
+    const message=input.value.trim();
+    if(!message)return;
+    chatSendInProgress=true;button.disabled=true;$("chat-status").textContent="Sending and saving…";
+    try{
+      // Every message is written to Supabase immediately; it survives logout and reload.
+      const {data,error}=await db.from("group_messages")
+        .insert({member_id:currentUser.id,message})
+        .select("id,member_id,message,created_at")
+        .single();
+      if(error)throw error;
+      chatMessages.push(data);
+      chatMessages=chatMessages.slice(-200);
+      input.value="";
+      renderChatMessages();
+      $("chat-status").textContent="Saved to Supabase · visible to the squad";
+    }catch(error){
+      console.error("Group chat send failed:",error);
+      $("chat-status").textContent="Message not saved: "+(error.message||"Check your connection and try again.");
+    }finally{
+      chatSendInProgress=false;button.disabled=false;input.focus();
+    }
+  });
 
   fillMembers();
   if(!configured){authMessage("Connect Supabase to activate accounts and shared data. Setup guide: README.md.");}

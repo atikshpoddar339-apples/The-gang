@@ -14,7 +14,7 @@
   const cfg = window.BG_CONFIG || {};
   const configured = cfg.supabaseUrl && cfg.supabaseAnonKey && !cfg.supabaseUrl.startsWith("YOUR_") && !cfg.supabaseAnonKey.startsWith("YOUR_");
   const db = configured && window.supabase ? window.supabase.createClient(cfg.supabaseUrl,cfg.supabaseAnonKey) : null;
-  let currentUser = null, events = [], currentMonth = new Date(), selectedDate = dateKey(new Date());
+  let currentUser = null, events = [], siteActivity = [], currentMonth = new Date(), selectedDate = dateKey(new Date());
   let presenceChannel=null, onlineMembers=new Set();
   let profileCache = {}, storyCache = [], activeStoryPhotos = [], activeStoryIndex = 0;
   const $ = id => document.getElementById(id);
@@ -106,6 +106,18 @@
   function switchAuth(tab){document.querySelectorAll("[data-auth-tab]").forEach(b=>b.classList.toggle("active",b.dataset.authTab===tab));$("login-form").classList.toggle("hidden",tab!=="login");$("claim-form").classList.toggle("hidden",tab!=="claim");authMessage("")}
   document.querySelectorAll("[data-auth-tab]").forEach(b=>b.addEventListener("click",()=>switchAuth(b.dataset.authTab)));
   function internalEmail(id){return id+"@members.theboysgang.invalid"}
+  async function recordSiteActivity(eventType,memberId=null){
+    if(!db)return;
+    try{
+      const {error}=await db.from("site_activity").insert({event_type:eventType,member_id:memberId||null});
+      if(error)throw error;
+    }catch(error){console.warn("Could not record site activity:",error)}
+  }
+  async function loadSiteActivity(){
+    const {data,error}=await db.from("site_activity").select("id,member_id,event_type,created_at").order("created_at",{ascending:false}).limit(12);
+    if(error)throw error;
+    siteActivity=data||[];
+  }
   async function loadData(){
     const [ev,rv]=await Promise.all([
       db.from("hangouts").select("*").order("event_date",{ascending:true}),
@@ -113,7 +125,7 @@
     ]);
     if(ev.error) throw ev.error;if(rv.error) throw rv.error;
     events=(ev.data||[]).map(event=>({...event,rsvps:(rv.data||[]).filter(r=>r.hangout_id===event.id)}));
-    await loadSocialData();
+    await Promise.all([loadSocialData(),loadSiteActivity()]);
     renderAll();
   }
   async function login(id,password){
@@ -122,6 +134,7 @@
     const {data:profile,error:profileError}=await db.from("members").select("id,name,nickname").eq("auth_user_id",data.user.id).single();
     if(profileError)throw profileError;
     currentUser={...member(profile.id),authId:data.user.id};
+    await recordSiteActivity("sign_in",profile.id);
     showApp();await loadData();
   }
   async function claim(id,code,password){
@@ -140,6 +153,7 @@
       .on("postgres_changes",{event:"*",schema:"public",table:"rsvps"},()=>loadData().catch(e=>toast(e.message)))
       .on("postgres_changes",{event:"*",schema:"public",table:"member_stories"},()=>loadData().catch(e=>toast(e.message)))
       .on("postgres_changes",{event:"*",schema:"public",table:"member_story_photos"},()=>loadData().catch(e=>toast(e.message)))
+      .on("postgres_changes",{event:"*",schema:"public",table:"site_activity"},()=>loadSiteActivity().then(renderDashboard).catch(e=>console.warn("Activity refresh failed:",e)))
       .subscribe();
     if(presenceChannel)db.removeChannel(presenceChannel);
     onlineMembers=new Set();
@@ -193,7 +207,7 @@
     storyCache=storyCache.filter(s=>s.photos.some(p=>p.url));
   }
   function showApp(){ setTest(currentUser.id==="atiksh"||currentUser.id==="test");$("auth-screen").classList.add("hidden");$("app").classList.remove("hidden");const p=profileFor(currentUser.id);$("user-name").textContent=p.display_name;$("user-nickname").textContent="@"+currentUser.nick;$("user-avatar").outerHTML=avatarHTML(currentUser.id).replace('class="avatar"','class="avatar" id="user-avatar"');$("today-label").textContent=new Date().toLocaleDateString(undefined,{weekday:"short",month:"short",day:"numeric"});startLiveUpdates();renderSettingsProfile();syncNotifButton(); }
-  async function logoutCurrentUser(){if(db){if(liveChannel)await db.removeChannel(liveChannel);if(presenceChannel){await presenceChannel.untrack();await db.removeChannel(presenceChannel);presenceChannel=null;}onlineMembers.clear();await db.auth.signOut()}currentUser=null;setTest(testLink);fillMembers();$("app").classList.add("hidden");$("auth-screen").classList.remove("hidden");$("login-password").value=""}
+  async function logoutCurrentUser(){if(db){if(currentUser)await recordSiteActivity("sign_out",currentUser.id);if(liveChannel)await db.removeChannel(liveChannel);if(presenceChannel){await presenceChannel.untrack();await db.removeChannel(presenceChannel);presenceChannel=null;}onlineMembers.clear();await db.auth.signOut()}currentUser=null;setTest(testLink);fillMembers();$("app").classList.add("hidden");$("auth-screen").classList.remove("hidden");$("login-password").value=""}
   $("logout-btn").addEventListener("click",logoutCurrentUser);
   $("settings-logout-btn").addEventListener("click",logoutCurrentUser);
   async function togglePushNotifications(btn){
@@ -219,7 +233,12 @@
     $("stat-upcoming").textContent=upcoming.length;$("stat-going").textContent=upcoming.reduce((n,e)=>n+goingCount(e),0);
     $("dashboard-events").innerHTML=upcoming.length?upcoming.slice(0,4).map(eventRow).join(""):'<div class="empty-state">No plans yet. Be the first to make one.</div>';
     $("dashboard-members").innerHTML=MEMBERS.map(m=>{const p=profileFor(m.id),hasStory=storyCache.some(s=>s.member_id===m.id);return '<button type="button" class="mini-member mini-member-button" data-view-story="'+m.id+'" aria-label="View '+esc(p.display_name)+' story"><span class="'+(hasStory?'story-ring mini-story-ring':'')+'">'+avatarHTML(m.id)+'</span><span class="mini-member-copy"><b>'+esc(p.display_name)+'</b><small>@'+esc(m.nick)+' · '+(onlineMembers.has(m.id)?'Online':'Offline')+(hasStory?' · Story':'')+'</small></span><span class="mini-story-arrow">'+(hasStory?'View story':'')+'</span></button>'}).join("");
-    $("activity-list").innerHTML=events.length?sortedEvents().slice(-5).reverse().map(e=>'<div class="activity-item"><b>'+esc(e.title)+'</b> · '+prettyDate(e.event_date)+' · planned by '+esc(member(e.created_by).name)+'</div>').join(""):'Activity will show up here as plans are created.';
+    $("activity-list").innerHTML=siteActivity.length?siteActivity.map(item=>{
+      const who=item.member_id?esc(profileFor(item.member_id).display_name||member(item.member_id).name):"Guest visitor";
+      const action=item.event_type==="sign_in"?"signed in":item.event_type==="sign_out"?"signed out":"opened Hangout HQ";
+      const when=new Date(item.created_at).toLocaleString(undefined,{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"});
+      return '<div class="activity-item"><span class="activity-dot"></span><span><b>'+who+'</b> '+action+'<small>'+esc(when)+'</small></span></div>';
+    }).join(""):'<div class="empty-state">No site visits yet.</div>';
   }
   function renderHangouts(){
     const list=sortedEvents();$("hangouts-list").innerHTML=list.length?list.map(ev=>{
@@ -341,5 +360,5 @@
   document.addEventListener("click",e=>{if(e.target.closest("[data-story-prev]")&&activeStoryIndex>0){activeStoryIndex--;renderStoryViewer()}if(e.target.closest("[data-story-next]")&&activeStoryIndex<activeStoryPhotos.length-1){activeStoryIndex++;renderStoryViewer()}});
   fillMembers();
   if(!configured){authMessage("Connect Supabase to activate accounts and shared data. Setup guide: README.md.");}
-  else {db.auth.getSession().then(async({data})=>{if(data.session){try{const {data:p,error}=await db.from("members").select("id").eq("auth_user_id",data.session.user.id).single();if(error)throw error;currentUser={...member(p.id),authId:data.session.user.id};showApp();await loadData()}catch(e){await db.auth.signOut();authMessage("Your member profile wasn't found. Ask the site admin to check setup.")}}})}
+  else {db.auth.getSession().then(async({data})=>{if(data.session){try{const {data:p,error}=await db.from("members").select("id").eq("auth_user_id",data.session.user.id).single();if(error)throw error;currentUser={...member(p.id),authId:data.session.user.id};await recordSiteActivity("site_visit",p.id);showApp();await loadData()}catch(e){await db.auth.signOut();authMessage("Your member profile wasn't found. Ask the site admin to check setup.")}}else{await recordSiteActivity("site_visit",null)}})}
 })();
